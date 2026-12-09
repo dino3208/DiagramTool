@@ -406,6 +406,7 @@ export class GenerateModalController {
       wizardStep1: document.getElementById('wizardStep1'),
       wizardStep2: document.getElementById('wizardStep2'),
       wizardStep3: document.getElementById('wizardStep3'),
+      wizardCliCardLabel: document.getElementById('wizardCliCardLabel'),
       wizardCliCmd: document.getElementById('wizardCliCmd'),
       wizardCliHint: document.getElementById('wizardCliHint'),
       btnCopyCliCmd: document.getElementById('btnCopyCliCmd'),
@@ -880,6 +881,23 @@ export class GenerateModalController {
     }
     if (isUpd && !this.baseJson) {
       this.baseJson = window.__ARCH_VIEWER__?.getCurrentData?.() || null;
+    }
+    if (this.els.wizardCliCardLabel && this.els.wizardCliCmd && this.els.btnCopyCliCmd) {
+      if (isUpd) {
+        this.els.wizardCliCardLabel.textContent = '코딩 에이전트에서 한 마디로 증분 갱신 (권장)';
+        this.els.wizardCliCmd.textContent = '/diagramtool 갱신해줘';
+        this.els.btnCopyCliCmd.textContent = '문구 복사';
+        if (this.els.wizardCliHint) {
+          this.els.wizardCliHint.textContent = '에이전트가 변경된 파일만 분석해 기존 architecture.json을 자동 덮어씁니다.';
+        }
+      } else {
+        this.els.wizardCliCardLabel.textContent = '터미널에서 1줄로 스킬 설치 마법사 실행';
+        this.els.wizardCliCmd.textContent = 'npx github:dino3208/DiagramTool';
+        this.els.btnCopyCliCmd.textContent = '명령어 복사';
+        if (this.els.wizardCliHint) {
+          this.els.wizardCliHint.textContent = '실행 후 도구와 설치 위치(프로젝트/전역)를 고르면 자동 설치됩니다.';
+        }
+      }
     }
     this._refreshUpdateDiff();
     this._syncRunButton();

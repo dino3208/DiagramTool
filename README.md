@@ -18,7 +18,8 @@ npx github:dino3208/DiagramTool
 
 ### 2) 데스크탑 AI 앱 호출 예시
 분석할 프로젝트가 열린 AI 에이전트 채팅창에 아래처럼 입력하세요:
-> **`/diagramtool로 분석해서 웹으로 열어줘`**
+- 최초 생성: **`/diagramtool로 분석해서 웹으로 열어줘`**
+- 코드 수정 후 갱신: **`/diagramtool 갱신해줘`** *(변경된 파일만 분석해 기존 `architecture.json`에 자동 덮어쓰기)*
 
 에이전트가 코드베이스를 분석해 `architecture.json`을 생성·검증한 뒤 1회용 로컬 브리지로 Vercel 웹 뷰어를 자동으로 열어주며, 브라우저 `IndexedDB`에 자동 저장되어 새로고침(F5)해도 작업 상태가 유지됩니다.
 

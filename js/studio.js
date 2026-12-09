@@ -5,6 +5,7 @@ import {
   scanDirectoryHandle,
   scanFromDirectoryPicker,
   scanFromFileList,
+  buildStaticArchitecture,
   attachCodeSnippets,
   attachCodeIndex,
   buildFileSnapshot,
@@ -145,31 +146,68 @@ function renderFolderPopoverContent() {
 
   if (st.mode === 'updates') {
     fpTitle.textContent = `구조 변경 ${st.changeCount || 0}건 감지`;
-    fpDesc.textContent = '코드 탐색기는 로컬에서 최신화되었습니다. 변경분만 AI로 부분 갱신할 수 있습니다.';
+    fpDesc.textContent = '코드 탐색기는 로컬에서 최신화되었습니다. 사용 중인 방식으로 다이어그램을 1단계로 갱신하세요.';
     renderDiffFileListEl(fpDiffList, st.diff);
 
     const savedApi = modal.hasSavedApiKey();
-    addBtn(
-      savedApi.ok ? '변경분 바로 갱신' : '변경분 AI 부분 갱신',
-      'primary',
-      () => {
+
+    if (!savedApi.ok) {
+      const quickCmd = document.createElement('div');
+      quickCmd.className = 'studio-fp-quick-cmd';
+      const cmdCode = document.createElement('code');
+      cmdCode.textContent = '/diagramtool 갱신해줘';
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'action-btn primary';
+      copyBtn.textContent = '문구 복사';
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText('/diagramtool 갱신해줘');
+          window.__ARCH_VIEWER__?.showStatus?.('"/diagramtool 갱신해줘" 복사됨 — 에이전트에 붙여넣으세요');
+          closeFolderPopover();
+        } catch {
+          window.__ARCH_VIEWER__?.showStatus?.('클립보드 복사 실패', true);
+        }
+      });
+      quickCmd.appendChild(cmdCode);
+      quickCmd.appendChild(copyBtn);
+      fpActions.appendChild(quickCmd);
+    }
+
+    if (savedApi.ok) {
+      addBtn('변경분 바로 갱신', 'primary', () => {
         const cur = window.__ARCH_VIEWER__?.getCurrentData?.();
         modal.openForIncrementalUpdate({
           baseJson: cur,
           scanResult: lastScanResult,
-          autoRunIfReady: savedApi.ok
+          autoRunIfReady: true
         });
-      }
-    );
-    if (savedApi.ok) {
-      addBtn('설정 변경', '', () => {
-        const cur = window.__ARCH_VIEWER__?.getCurrentData?.();
-        modal.openForIncrementalUpdate({ baseJson: cur, scanResult: lastScanResult, autoRunIfReady: false });
       });
     }
-    if (lastLinkedHandle) {
-      addBtn('다시 스캔', '', () => rescanCurrentHandle());
-    }
+
+    addBtn('로컬 재스캔으로 최신화', '', () => {
+      const api = window.__ARCH_VIEWER__;
+      const cur = api?.getCurrentData?.();
+      if (!lastScanResult) {
+        rescanCurrentHandle();
+        return;
+      }
+      const rebuilt = buildStaticArchitecture(lastScanResult, { title: cur?.meta?.title });
+      attachCodeSnippets(rebuilt, lastScanResult);
+      attachCodeIndex(rebuilt, lastScanResult);
+      api.loadArchitectureData(rebuilt);
+      setFolderChipState({
+        mode: 'synced',
+        folderName: st.folderName,
+        indexedFiles: Object.keys(rebuilt.codeIndex?.files || {}).length
+      });
+      api.showStatus('로컬 재스캔으로 다이어그램과 코드 탐색기를 최신화했습니다');
+    });
+
+    addBtn(savedApi.ok ? '설정 변경' : '웹 채팅 · API 갱신', '', () => {
+      const cur = window.__ARCH_VIEWER__?.getCurrentData?.();
+      modal.openForIncrementalUpdate({ baseJson: cur, scanResult: lastScanResult, autoRunIfReady: false });
+    });
     return;
   }
 

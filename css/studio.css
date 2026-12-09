@@ -1239,6 +1239,24 @@ button.action-btn:disabled {
   flex-wrap: wrap;
   gap: 6px;
 }
+.studio-fp-quick-cmd {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  margin-bottom: 4px;
+  background: var(--surface-0, #0b0d11);
+  border: 1px solid var(--border-subtle, #262b36);
+  border-radius: 6px;
+}
+.studio-fp-quick-cmd code {
+  font-family: var(--font-mono, 'Cascadia Code', Consolas, monospace);
+  font-size: 12px;
+  color: #f8fafc;
+  user-select: all;
+}
 
 /* 갱신 완료 요약 & JSON 저장 바 */
 .studio-post-update-bar {
