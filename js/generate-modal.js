@@ -387,6 +387,8 @@ export class GenerateModalController {
     const staticOpt = MODEL_TIERS.find((t) => t.tierId === 'noai')?.options[0] || MODEL_TIERS[0].options[0];
     const defaultApiOpt = MODEL_TIERS.find((t) => t.tierId === 'paid-fast')?.options[0] || MODEL_TIERS[1]?.options[0] || staticOpt;
     this.method = 'static'; // 'static' | 'manual' | 'api'
+    this.wizardStep = 1; // 1 | 2 | 3
+    this.manualSubTab = 'agent'; // 'agent' | 'web'
     this.lastApiOption = defaultApiOpt;
     this.selectedOption = staticOpt;
     this.apiSettingsExpanded = false;
@@ -399,6 +401,17 @@ export class GenerateModalController {
 
     this.els = {
       modal: document.getElementById('generateModal'),
+      wizardStepIndicator: document.getElementById('wizardStepIndicator'),
+      btnWizardPrev: document.getElementById('btnWizardPrev'),
+      wizardStep1: document.getElementById('wizardStep1'),
+      wizardStep2: document.getElementById('wizardStep2'),
+      wizardStep3: document.getElementById('wizardStep3'),
+      wizardCliCmd: document.getElementById('wizardCliCmd'),
+      wizardCliHint: document.getElementById('wizardCliHint'),
+      btnCopyCliCmd: document.getElementById('btnCopyCliCmd'),
+      btnWizardToStep3: document.getElementById('btnWizardToStep3'),
+      wizardInvokePhrase: document.getElementById('wizardInvokePhrase'),
+      btnCopyInvokePhrase: document.getElementById('btnCopyInvokePhrase'),
       genModeBar: document.getElementById('studioGenModeBar'),
       methodCardGroup: document.getElementById('methodCardGroup'),
       quickSourceBar: document.getElementById('quickSourceBar'),
@@ -479,8 +492,27 @@ export class GenerateModalController {
     this._renderModelList();
     this._loadCustomConfig();
     this._syncModelPanels();
+    this._setWizardStep(1);
     this._bindEvents();
     this._handleOpenRouterCallback();
+  }
+
+  _setWizardStep(step) {
+    const s = step === 3 ? 3 : (step === 2 ? 2 : 1);
+    this.wizardStep = s;
+    if (this.els.wizardStep1) this.els.wizardStep1.hidden = s !== 1;
+    if (this.els.wizardStep2) this.els.wizardStep2.hidden = s !== 2;
+    if (this.els.wizardStep3) this.els.wizardStep3.hidden = s !== 3;
+    if (this.els.btnWizardPrev) this.els.btnWizardPrev.hidden = s === 1;
+
+    if (this.els.wizardStepIndicator) {
+      this.els.wizardStepIndicator.querySelectorAll('.studio-wstep').forEach((el) => {
+        const n = Number(el.dataset.wstep || '0');
+        el.classList.toggle('active', n === s);
+        el.classList.toggle('done', n < s);
+      });
+    }
+    this._syncRunButton();
   }
 
   _loadLastPreference() {
@@ -680,6 +712,7 @@ export class GenerateModalController {
     this._renderModelList();
     this._syncModelPanels();
     this.open();
+    this._setWizardStep(2);
 
     if (error || !code || !verifier) {
       this._appendLog(`[OpenRouter] 연결이 취소되었거나 인증 코드가 없습니다${error ? `: ${error}` : '.'}`);
@@ -805,6 +838,9 @@ export class GenerateModalController {
 
   _syncRunButton() {
     const prov = this.selectedOption.provider;
+    const hideRunBtn = this.wizardStep !== 2 || (prov === 'manual' && this.manualSubTab === 'agent');
+    this.els.btnRun.hidden = hideRunBtn;
+
     let hasInput = false;
     if (prov === 'none') {
       hasInput = !!this.scanResult;
@@ -1070,6 +1106,7 @@ export class GenerateModalController {
   }
 
   open() {
+    this._setWizardStep(1);
     this.els.modal.hidden = false;
     if (this.genMode === 'update' && !this.baseJson) {
       this.baseJson = window.__ARCH_VIEWER__?.getCurrentData?.() || null;
@@ -1109,6 +1146,7 @@ export class GenerateModalController {
       await this._handleScanResult(scanResult);
     }
     this._syncGenModeUI();
+    this._setWizardStep(2);
     this.els.modal.hidden = false;
 
     if (autoRunIfReady && savedApi.ok && this.baseJson && this.scanResult) {
@@ -1759,17 +1797,59 @@ export class GenerateModalController {
       });
     }
 
+    if (this.els.btnWizardPrev) {
+      this.els.btnWizardPrev.addEventListener('click', () => {
+        this._setWizardStep(this.wizardStep > 2 ? 2 : 1);
+      });
+    }
+    if (this.els.btnWizardToStep3) {
+      this.els.btnWizardToStep3.addEventListener('click', () => this._setWizardStep(3));
+    }
+    if (this.els.btnCopyCliCmd) {
+      this.els.btnCopyCliCmd.addEventListener('click', async () => {
+        const cmd = this.els.wizardCliCmd?.textContent?.trim() || 'npx github:dino3208/DiagramTool';
+        try {
+          await navigator.clipboard.writeText(cmd);
+          this._showToast('설치 명령어가 복사되었습니다.');
+        } catch {
+          this._showToast('클립보드 복사 실패', true);
+        }
+      });
+    }
+    if (this.els.btnCopyInvokePhrase) {
+      this.els.btnCopyInvokePhrase.addEventListener('click', async () => {
+        const phrase = this.els.wizardInvokePhrase?.textContent?.trim() || '/diagramtool로 분석해서 웹으로 열어줘';
+        try {
+          await navigator.clipboard.writeText(phrase);
+          this._showToast('호출 문구가 복사되었습니다.');
+        } catch {
+          this._showToast('클립보드 복사 실패', true);
+        }
+      });
+    }
+
     if (this.els.manualSubTabBar) {
+      const toolHints = {
+        antigravity: 'Antigravity: .agents/skills/diagramtool/ 경로에 자동 설치됩니다.',
+        claude: 'Claude Code: .claude/skills/diagramtool/ 경로에 자동 설치됩니다.',
+        cursor: 'Cursor: .agents/skills/diagramtool/ 경로에 자동 설치됩니다.'
+      };
       this.els.manualSubTabBar.querySelectorAll('.studio-subtab-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const tab = btn.dataset.manualtab === 'web' ? 'web' : 'agent';
+          const tool = btn.dataset.tool || 'antigravity';
+          this.manualSubTab = tab;
           this.els.manualSubTabBar.querySelectorAll('.studio-subtab-btn').forEach((b) => {
-            const active = b.dataset.manualtab === tab;
+            const active = b === btn;
             b.classList.toggle('active', active);
             b.setAttribute('aria-selected', String(active));
           });
           if (this.els.manualPaneAgent) this.els.manualPaneAgent.hidden = tab !== 'agent';
           if (this.els.manualPaneWeb) this.els.manualPaneWeb.hidden = tab !== 'web';
+          if (this.els.wizardCliHint && toolHints[tool]) {
+            this.els.wizardCliHint.textContent = toolHints[tool];
+          }
+          this._syncRunButton();
         });
       });
     }
@@ -1816,7 +1896,10 @@ export class GenerateModalController {
 
     if (this.els.methodCardGroup) {
       this.els.methodCardGroup.querySelectorAll('.studio-method-card').forEach((card) => {
-        card.addEventListener('click', () => this._setMethod(card.dataset.method));
+        card.addEventListener('click', () => {
+          this._setMethod(card.dataset.method);
+          this._setWizardStep(2);
+        });
       });
     }
 

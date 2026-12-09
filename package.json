@@ -4,9 +4,13 @@
   "private": true,
   "type": "module",
   "description": "Universal Architecture Diagram Viewer & Generator (Vercel Serverless + Zero-dependency ES Modules)",
+  "bin": {
+    "diagram-tool": "./tools/install-skill.mjs"
+  },
   "scripts": {
     "validate": "node tools/validate.mjs",
-    "bundle": "node tools/bundle-html.mjs"
+    "bundle": "node tools/bundle-html.mjs",
+    "install-skill": "node tools/install-skill.mjs"
   },
   "engines": {
     "node": ">=20.0.0"

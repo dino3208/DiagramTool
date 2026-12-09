@@ -9,11 +9,12 @@ Mermaid v11 `flowchart`와 `svg-pan-zoom`을 기반으로 하며, **아키텍처
 
 ## AI 스킬 설치 & 사용법 (Antigravity · Claude Code · Cursor · Codex)
 
-### 1) 표준 스킬 1줄 설치 (권장)
+### 1) 터미널 1줄 설치 마법사 (가장 쉬움 · 권장)
 ```bash
-npx skills add dino3208/DiagramTool
+npx github:dino3208/DiagramTool
 ```
-또는 수동 설치 시 이 저장소의 [`skills/diagramtool/SKILL.md`](./skills/diagramtool/SKILL.md)와 [`skills/diagramtool/references/schema-summary.md`](./skills/diagramtool/references/schema-summary.md)를 `.agents/skills/diagramtool/` (Claude Code는 `.claude/skills/diagramtool/`)에 복사하거나, 웹 뷰어의 **`새 다이어그램 → 구독 AI 연동`**에서 바로 내려받을 수 있습니다.
+실행 후 사용 중인 도구(`Antigravity` / `Claude Code` / `Cursor` / `전체 공통`)와 설치 위치(`현재 프로젝트` / `내 PC 전역`)만 고르면 자동으로 설치됩니다.  
+*(또는 `npx skills add dino3208/DiagramTool`, 또는 웹 뷰어 `새 다이어그램 → 내 AI 에이전트에 설치`에서도 안내 및 수동 다운로드 가능)*
 
 ### 2) 데스크탑 AI 앱 호출 예시
 분석할 프로젝트가 열린 AI 에이전트 채팅창에 아래처럼 입력하세요:

@@ -1277,3 +1277,118 @@ button.action-btn:disabled {
   stroke-width: 3px !important;
   filter: drop-shadow(0 0 9px rgba(250, 204, 21, 0.7));
 }
+
+/* 3단계 첫 시작 위저드 */
+.studio-wizard-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.studio-wizard-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.studio-wstep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #64748b;
+}
+.studio-wstep b {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--border-subtle, #262b36);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+.studio-wstep.active {
+  color: #f8fafc;
+  font-weight: 600;
+}
+.studio-wstep.active b {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+.studio-wstep.done {
+  color: #cbd5e1;
+}
+.studio-wstep.done b {
+  background: var(--surface-2, #1c202b);
+  border-color: #3b82f6;
+  color: #93c5fd;
+}
+.studio-wstep-sep {
+  width: 22px;
+  height: 1px;
+  background: var(--border-subtle, #262b36);
+}
+.studio-wizard-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.studio-wizard-pane[hidden] { display: none; }
+
+.studio-tool-pills {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding: 3px;
+  background: var(--surface-0, #0b0d11);
+  border: 1px solid var(--border-subtle, #262b36);
+  border-radius: 7px;
+}
+@media (max-width: 560px) {
+  .studio-tool-pills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.studio-cli-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px;
+  background: var(--surface-1, #14171f);
+  border: 1px solid var(--border-subtle, #262b36);
+  border-radius: 7px;
+}
+.studio-cli-card-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+.studio-cli-cmd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  background: var(--surface-0, #0b0d11);
+  border: 1px solid var(--border-subtle, #262b36);
+  border-radius: 6px;
+}
+.studio-cli-cmd {
+  font-family: var(--font-mono, 'Cascadia Code', Consolas, monospace);
+  font-size: 13px;
+  color: #f8fafc;
+  user-select: all;
+  word-break: break-all;
+}
+.studio-cli-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
