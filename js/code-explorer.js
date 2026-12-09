@@ -31,6 +31,8 @@ export class CodeExplorerController {
     this.peekPopoverEl = null;
     this.searchQuery = '';
     this.onlyKeyFiles = false;
+    this.treeMode = this._loadPref('ce_tree_mode', 'default') === 'ide' ? 'ide' : 'default';
+    this.mergePublicPrivate = this._loadPref('ce_merge_pub_priv', '0') === '1';
     this.outlineSortMode = 'line'; // 'line' | 'importance'
     this.paneVisibility = { tree: true, graph: true, outline: true, code: true };
     this.expandedDirs = new Set();
@@ -72,6 +74,13 @@ export class CodeExplorerController {
           <button type="button" class="ce-folder-btn" data-ce="linkFolderBtn">로컬 폴더 연결</button>
         </div>
         <div class="ce-search-wrap">
+          <div class="ce-tree-mode-bar" data-ce="treeModeBar" role="tablist" aria-label="파일 트리 보기 모드">
+            <div class="ce-tree-mode-seg">
+              <button type="button" class="ce-tree-mode-btn active" data-tmode="default" role="tab" aria-selected="true">기본</button>
+              <button type="button" class="ce-tree-mode-btn" data-tmode="ide" role="tab" aria-selected="false">IDE (Source)</button>
+            </div>
+            <button type="button" class="ce-merge-pp-btn" data-ce="mergePpBtn" hidden aria-pressed="false" title="언리얼 Public / Private 폴더를 가상 병합해 .h와 .cpp를 한 폴더에 나란히 표시">Public/Private 병합</button>
+          </div>
           <input type="text" class="ce-search-input" data-ce="search" placeholder="파일명 또는 심볼 검색..." />
           <div class="ce-tree-filter-row">
             <button type="button" class="ce-key-filter-btn" data-ce="keyFilter" aria-pressed="false" title="피참조 허브·아키텍처 심볼·진입점 핵심 파일만 모아보기">주요 파일만</button>
@@ -157,6 +166,8 @@ export class CodeExplorerController {
       collapseAllBtn: this.rootEl.querySelector('[data-ce="collapseAll"]'),
       folderBar: this.rootEl.querySelector('[data-ce="folderBar"]'),
       linkFolderBtn: this.rootEl.querySelector('[data-ce="linkFolderBtn"]'),
+      treeModeBar: this.rootEl.querySelector('[data-ce="treeModeBar"]'),
+      mergePpBtn: this.rootEl.querySelector('[data-ce="mergePpBtn"]'),
       search: this.rootEl.querySelector('[data-ce="search"]'),
       keyFilterBtn: this.rootEl.querySelector('[data-ce="keyFilter"]'),
       treeList: this.rootEl.querySelector('[data-ce="treeList"]'),
@@ -183,6 +194,30 @@ export class CodeExplorerController {
       this.searchQuery = this.els.search.value.trim().toLowerCase();
       this._renderTree();
     });
+
+    if (this.els.treeModeBar) {
+      this.els.treeModeBar.querySelectorAll('.ce-tree-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.dataset.tmode === 'ide' ? 'ide' : 'default';
+          if (this.treeMode === next) return;
+          this.treeMode = next;
+          this._savePref('ce_tree_mode', next);
+          this._syncTreeModeUI();
+          if (this.activeFilePath) this._expandAncestors(this.activeFilePath);
+          this._renderTree();
+        });
+      });
+    }
+    if (this.els.mergePpBtn) {
+      this.els.mergePpBtn.addEventListener('click', () => {
+        this.mergePublicPrivate = !this.mergePublicPrivate;
+        this._savePref('ce_merge_pub_priv', this.mergePublicPrivate ? '1' : '0');
+        this._syncTreeModeUI();
+        if (this.activeFilePath) this._expandAncestors(this.activeFilePath);
+        this._renderTree();
+      });
+    }
+    this._syncTreeModeUI();
 
     if (this.els.keyFilterBtn) {
       this.els.keyFilterBtn.addEventListener('click', () => {
@@ -1313,23 +1348,104 @@ export class CodeExplorerController {
     return paths[0];
   }
 
-  _expandAncestors(filePath) {
-    const parts = String(filePath || '').split('/');
-    let acc = '';
-    for (let i = 0; i < parts.length - 1; i++) {
-      acc = acc ? `${acc}/${parts[i]}` : parts[i];
-      this.expandedDirs.add(acc);
+  _loadPref(key, fallback) {
+    try {
+      const v = window.localStorage?.getItem(key);
+      return v == null ? fallback : v;
+    } catch {
+      return fallback;
     }
   }
 
-  _buildFolderTree(entries) {
+  _savePref(key, value) {
+    try {
+      window.localStorage?.setItem(key, String(value));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  _syncTreeModeUI() {
+    if (this.els.treeModeBar) {
+      this.els.treeModeBar.querySelectorAll('.ce-tree-mode-btn').forEach((btn) => {
+        const active = btn.dataset.tmode === this.treeMode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', String(active));
+      });
+    }
+    if (this.els.mergePpBtn) {
+      this.els.mergePpBtn.hidden = this.treeMode !== 'ide';
+      this.els.mergePpBtn.classList.toggle('active', this.mergePublicPrivate);
+      this.els.mergePpBtn.setAttribute('aria-pressed', String(this.mergePublicPrivate));
+    }
+  }
+
+  _isSourceEntry(filePath) {
+    const p = String(filePath || '');
+    return /^(?:Source|src)\//i.test(p) || /^Plugins\/[^/]+\/Source\//i.test(p);
+  }
+
+  _getTreeDirSegments(filePath, { mergePublicPrivate = false } = {}) {
+    const parts = String(filePath || '').split('/');
+    const dirs = parts.slice(0, -1);
+    if (!mergePublicPrivate) return dirs;
+    const out = [];
+    for (let i = 0; i < dirs.length; i++) {
+      const seg = dirs[i];
+      if (i >= 1 && /^(?:public|private)$/i.test(seg)) continue;
+      out.push(seg);
+    }
+    return out;
+  }
+
+  _compareFilesIde(a, b) {
+    const splitName = (n) => {
+      const s = String(n || '');
+      const dot = s.lastIndexOf('.');
+      return {
+        base: (dot >= 0 ? s.slice(0, dot) : s).toLowerCase(),
+        ext: (dot >= 0 ? s.slice(dot) : '').toLowerCase()
+      };
+    };
+    const extRank = (ext) => {
+      if (/^\.(?:h|hpp|hh|hxx|inl)$/.test(ext)) return 0;
+      if (/^\.(?:cpp|cc|cxx|c|mm)$/.test(ext)) return 1;
+      return 2;
+    };
+    const fa = splitName(a.name);
+    const fb = splitName(b.name);
+    const baseCmp = fa.base.localeCompare(fb.base, undefined, { sensitivity: 'base' });
+    if (baseCmp !== 0) return baseCmp;
+    const ra = extRank(fa.ext);
+    const rb = extRank(fb.ext);
+    if (ra !== rb) return ra - rb;
+    return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  }
+
+  _expandAncestors(filePath) {
+    const addChain = (segs) => {
+      let acc = '';
+      for (let i = 0; i < segs.length; i++) {
+        acc = acc ? `${acc}/${segs[i]}` : segs[i];
+        this.expandedDirs.add(acc);
+      }
+    };
+    const rawDirs = this._getTreeDirSegments(filePath, { mergePublicPrivate: false });
+    addChain(rawDirs);
+    if (this.mergePublicPrivate) {
+      const mergedDirs = this._getTreeDirSegments(filePath, { mergePublicPrivate: true });
+      addChain(mergedDirs);
+    }
+  }
+
+  _buildFolderTree(entries, { mergePublicPrivate = false } = {}) {
     const root = { name: '', fullPath: '', dirs: new Map(), files: [], totalFiles: 0 };
     for (const entry of entries) {
-      const parts = entry.path.split('/');
+      const dirSegs = this._getTreeDirSegments(entry.path, { mergePublicPrivate });
       let cur = root;
       cur.totalFiles++;
-      for (let i = 0; i < parts.length - 1; i++) {
-        const seg = parts[i];
+      for (let i = 0; i < dirSegs.length; i++) {
+        const seg = dirSegs[i];
         const nextPath = cur.fullPath ? `${cur.fullPath}/${seg}` : seg;
         if (!cur.dirs.has(seg)) {
           cur.dirs.set(seg, { name: seg, fullPath: nextPath, dirs: new Map(), files: [], totalFiles: 0 });
@@ -1397,8 +1513,8 @@ export class CodeExplorerController {
     const activeEntry = this.activeFilePath ? this.filesMap.get(this.activeFilePath) : null;
     const activeImports = new Set(activeEntry?.imports || []);
     const activeImportedBy = new Set(activeEntry?.importedBy || []);
-
-    const root = this._buildFolderTree(filtered);
+    const isIdeMode = this.treeMode === 'ide';
+    const useMergePP = isIdeMode && this.mergePublicPrivate;
 
     const renderFileRow = (item) => {
       const imp = this._computeFileImportance(item);
@@ -1459,12 +1575,38 @@ export class CodeExplorerController {
       return btn;
     };
 
-    const renderDirNode = (node, depth) => {
-      // Compact intermediate single-child folder chains at depth >= 1 (keep depth 0 like Source / Plugins distinct!)
+    const sortDirs = (dirsMap, depth) => {
+      const arr = Array.from(dirsMap.values());
+      if (isIdeMode) {
+        return arr.sort((a, b) => {
+          if (depth === 0) {
+            const pa = /^(?:source|src)$/i.test(a.name) ? 0 : (/^plugins$/i.test(a.name) ? 1 : 2);
+            const pb = /^(?:source|src)$/i.test(b.name) ? 0 : (/^plugins$/i.test(b.name) ? 1 : 2);
+            if (pa !== pb) return pa - pb;
+          }
+          return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+        });
+      }
+      return arr.sort((a, b) => {
+        const pa = this._dirSortPriority(a.name);
+        const pb = this._dirSortPriority(b.name);
+        if (pa !== pb) return pa - pb;
+        return a.name.localeCompare(b.name);
+      });
+    };
+
+    const sortFiles = (filesArr) => (
+      isIdeMode
+        ? [...filesArr].sort((a, b) => this._compareFilesIde(a, b))
+        : [...filesArr].sort((a, b) => a.name.localeCompare(b.name))
+    );
+
+    const renderDirNode = (node, depth, { autoExpandRoot = false } = {}) => {
+      // Compact intermediate single-child folder chains only in default mode (keep IDE mode 1-level-per-folder)
       let displayName = node.name;
       let cur = node;
       const compactedPaths = [cur.fullPath];
-      while (depth >= 1 && cur.files.length === 0 && cur.dirs.size === 1) {
+      while (!isIdeMode && depth >= 1 && cur.files.length === 0 && cur.dirs.size === 1) {
         const onlyChild = cur.dirs.values().next().value;
         displayName += '/' + onlyChild.name;
         cur = onlyChild;
@@ -1476,7 +1618,10 @@ export class CodeExplorerController {
 
       const group = document.createElement('details');
       group.className = `ce-dir-group ce-depth-${Math.min(depth, 5)}${depth === 0 ? ' ce-dir-root' : ''}`;
-      const isExpanded = !!q || this.onlyKeyFiles || compactedPaths.some((p) => this.expandedDirs.has(p));
+      const isExpanded = !!q
+        || this.onlyKeyFiles
+        || (autoExpandRoot && depth === 0)
+        || compactedPaths.some((p) => this.expandedDirs.has(p));
       group.open = isExpanded;
 
       const sum = document.createElement('summary');
@@ -1507,17 +1652,12 @@ export class CodeExplorerController {
       const childrenWrap = document.createElement('div');
       childrenWrap.className = 'ce-dir-children';
 
-      const subDirs = Array.from(cur.dirs.values()).sort((a, b) => {
-        const pa = this._dirSortPriority(a.name);
-        const pb = this._dirSortPriority(b.name);
-        if (pa !== pb) return pa - pb;
-        return a.name.localeCompare(b.name);
-      });
+      const subDirs = sortDirs(cur.dirs, depth + 1);
       for (const sub of subDirs) {
         childrenWrap.appendChild(renderDirNode(sub, depth + 1));
       }
 
-      const files = [...cur.files].sort((a, b) => a.name.localeCompare(b.name));
+      const files = sortFiles(cur.files);
       for (const item of files) {
         childrenWrap.appendChild(renderFileRow(item));
       }
@@ -1526,18 +1666,72 @@ export class CodeExplorerController {
       return group;
     };
 
-    const topDirs = Array.from(root.dirs.values()).sort((a, b) => {
-      const pa = this._dirSortPriority(a.name);
-      const pb = this._dirSortPriority(b.name);
-      if (pa !== pb) return pa - pb;
-      return a.name.localeCompare(b.name);
-    });
+    const sourceEntries = isIdeMode ? filtered.filter((e) => this._isSourceEntry(e.path)) : [];
+    const hasSourceFocus = isIdeMode && sourceEntries.length > 0;
+
+    if (hasSourceFocus) {
+      const otherEntries = filtered.filter((e) => !this._isSourceEntry(e.path));
+      const srcRoot = this._buildFolderTree(sourceEntries, { mergePublicPrivate: useMergePP });
+
+      const topSrcDirs = sortDirs(srcRoot.dirs, 0);
+      for (const dirNode of topSrcDirs) {
+        this.els.treeList.appendChild(renderDirNode(dirNode, 0, { autoExpandRoot: true }));
+      }
+
+      if (otherEntries.length) {
+        const otherRoot = this._buildFolderTree(otherEntries, { mergePublicPrivate: false });
+        const otherKey = '__ce_other_group__';
+        this.allDirPaths.add(otherKey);
+        const activeInOther = !!(this.activeFilePath && !this._isSourceEntry(this.activeFilePath));
+
+        const otherGroup = document.createElement('details');
+        otherGroup.className = 'ce-dir-group ce-depth-0 ce-dir-root ce-dir-other';
+        otherGroup.open = !!q || this.onlyKeyFiles || activeInOther || this.expandedDirs.has(otherKey);
+
+        const sum = document.createElement('summary');
+        sum.className = 'ce-dir-title';
+        sum.title = 'Source/src 바깥의 기타 폴더 및 파일';
+
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'ce-dir-label';
+        labelSpan.textContent = '기타';
+
+        const cntSpan = document.createElement('span');
+        cntSpan.className = 'ce-dir-count';
+        cntSpan.textContent = String(otherEntries.length);
+
+        sum.appendChild(labelSpan);
+        sum.appendChild(cntSpan);
+        otherGroup.appendChild(sum);
+
+        otherGroup.addEventListener('toggle', () => {
+          if (q) return;
+          if (otherGroup.open) this.expandedDirs.add(otherKey);
+          else this.expandedDirs.delete(otherKey);
+        });
+
+        const otherWrap = document.createElement('div');
+        otherWrap.className = 'ce-dir-children';
+        for (const dirNode of sortDirs(otherRoot.dirs, 1)) {
+          otherWrap.appendChild(renderDirNode(dirNode, 1));
+        }
+        for (const item of sortFiles(otherRoot.files)) {
+          otherWrap.appendChild(renderFileRow(item));
+        }
+        otherGroup.appendChild(otherWrap);
+        this.els.treeList.appendChild(otherGroup);
+      }
+      return;
+    }
+
+    const root = this._buildFolderTree(filtered, { mergePublicPrivate: useMergePP });
+    const topDirs = sortDirs(root.dirs, 0);
     for (const dirNode of topDirs) {
       this.els.treeList.appendChild(renderDirNode(dirNode, 0));
     }
 
     if (root.files.length) {
-      const rootFiles = [...root.files].sort((a, b) => a.name.localeCompare(b.name));
+      const rootFiles = sortFiles(root.files);
       for (const item of rootFiles) {
         this.els.treeList.appendChild(renderFileRow(item));
       }
