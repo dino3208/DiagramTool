@@ -18,7 +18,8 @@ export class DetailPanelController {
     onSelectionChange,
     onJumpView,
     onCloseRefit,
-    onOpenInExplorer
+    onOpenInExplorer,
+    resolveExplorerTarget
   }) {
     this.panelEl = panelEl;
     this.dpOwnerEl = dpOwnerEl;
@@ -34,6 +35,7 @@ export class DetailPanelController {
     this.onJumpView = onJumpView;
     this.onCloseRefit = onCloseRefit;
     this.onOpenInExplorer = onOpenInExplorer;
+    this.resolveExplorerTarget = resolveExplorerTarget || null;
 
     this.selectedIds = [];
     this.activeDetailId = null;
@@ -110,47 +112,56 @@ export class DetailPanelController {
       if (!tok || !this.highlighter) return;
       const cls = Array.from(span.classList).find((c) => c.startsWith('vs-')) || '';
       const info = this.highlighter.getTokenHoverInfo(tok, cls);
-      if (!info) {
+      const explorerTarget = (!this.symbols[tok] && this.onOpenInExplorer && this.resolveExplorerTarget)
+        ? this.resolveExplorerTarget(tok)
+        : null;
+      if (!info && !explorerTarget) {
         this.hoverTipEl.hidden = true;
         return;
       }
-      if (info.clickable) span.classList.add('tok-clickable');
+      if (info?.clickable || explorerTarget) span.classList.add('tok-clickable');
 
       this.hoverTipEl.innerHTML = '';
       const head = document.createElement('div');
       head.className = 'dp-hover-head';
       const title = document.createElement('span');
-      title.className = `dp-hover-title ${info.cls || ''}`;
-      title.textContent = info.title;
+      title.className = `dp-hover-title ${info?.cls || cls || ''}`;
+      title.textContent = info?.title || explorerTarget?.symbol || tok;
       const kind = document.createElement('span');
       kind.className = 'dp-hover-kind';
-      kind.textContent = info.kind;
+      kind.textContent = info?.kind || 'Project Code';
       head.appendChild(title);
       head.appendChild(kind);
       this.hoverTipEl.appendChild(head);
 
-      if (info.file) {
+      const fileLabel = info?.file || (explorerTarget ? `${explorerTarget.file}${explorerTarget.line ? `:${explorerTarget.line}` : ''}` : '');
+      if (fileLabel) {
         const fEl = document.createElement('div');
         fEl.className = 'dp-hover-file';
-        fEl.textContent = info.file;
+        fEl.textContent = fileLabel;
         this.hoverTipEl.appendChild(fEl);
       }
-      if (info.sig) {
+      if (info?.sig) {
         const sEl = document.createElement('div');
         sEl.className = 'dp-hover-sig';
         sEl.textContent = info.sig;
         this.hoverTipEl.appendChild(sEl);
       }
-      if (info.desc) {
+      if (info?.desc) {
         const dEl = document.createElement('div');
         dEl.className = 'dp-hover-desc';
         dEl.textContent = info.desc;
         this.hoverTipEl.appendChild(dEl);
       }
-      if (info.clickable) {
+      if (info?.clickable) {
         const hEl = document.createElement('div');
         hEl.className = 'dp-hover-hint';
         hEl.textContent = '클릭하여 심볼 상세로 이동';
+        this.hoverTipEl.appendChild(hEl);
+      } else if (explorerTarget) {
+        const hEl = document.createElement('div');
+        hEl.className = 'dp-hover-hint';
+        hEl.textContent = '클릭하여 코드 구조 탐색기에서 이동';
         this.hoverTipEl.appendChild(hEl);
       }
 
@@ -190,9 +201,16 @@ export class DetailPanelController {
       const span = e.target?.closest?.('.dp-sig-box span[data-tok], .dp-code-txt span[data-tok]');
       if (!span) return;
       const tok = span.getAttribute('data-tok');
-      if (tok && this.symbols[tok]) {
+      if (!tok) return;
+      if (this.symbols[tok]) {
         hideTip();
         this.openSymbolDetail(tok);
+      } else if (this.onOpenInExplorer && this.resolveExplorerTarget) {
+        const target = this.resolveExplorerTarget(tok);
+        if (target && target.file) {
+          hideTip();
+          this._triggerOpenInExplorer(target);
+        }
       }
     });
   }
@@ -241,14 +259,27 @@ export class DetailPanelController {
     container.querySelectorAll('code').forEach((el) => {
       const key = this.findSymbolKey(el.textContent);
       el.classList.add(this.highlighter.classifyCodeToken(el.textContent, key));
-      if (!key) return;
+      if (key) {
+        el.classList.add('sym-link');
+        el.title = `클릭하여 상세 보기: ${key}`;
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.openSymbolDetail(key);
+        });
+        return;
+      }
 
-      el.classList.add('sym-link');
-      el.title = `클릭하여 상세 보기: ${key}`;
-      el.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.openSymbolDetail(key);
-      });
+      if (this.onOpenInExplorer && this.resolveExplorerTarget) {
+        const target = this.resolveExplorerTarget(el.textContent);
+        if (target && target.file) {
+          el.classList.add('sym-link');
+          el.title = `코드 구조 탐색기에서 열기 (${target.file}${target.line ? `:${target.line}` : ''})`;
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this._triggerOpenInExplorer(target);
+          });
+        }
+      }
     });
   }
 
@@ -572,6 +603,7 @@ export class DetailPanelController {
           if (tokSpan) {
             const tok = tokSpan.getAttribute('data-tok');
             if (tok && this.symbols[tok]) return;
+            if (tok && this.resolveExplorerTarget && this.resolveExplorerTarget(tok)) return;
           }
           e.stopPropagation();
           this._triggerOpenInExplorer({

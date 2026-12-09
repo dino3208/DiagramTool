@@ -440,6 +440,7 @@ function loadArchitectureData(data, { persist = true, workspaceMode = null, view
       onSelectionChange: (ids) => refreshVisuals(ids),
       onJumpView: (vid) => renderView(vid),
       onCloseRefit: () => refitPanZoom(),
+      resolveExplorerTarget: (text) => state.codeExplorer?.resolveCodeTarget?.(text) || null,
       onOpenInExplorer: ({ file, line, symbol, dirQuery }) => {
         const ok = state.codeExplorer?.openLocation({ file, line, symbol, dirQuery });
         if (!ok) {

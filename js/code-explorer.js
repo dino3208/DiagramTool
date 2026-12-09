@@ -597,6 +597,70 @@ export class CodeExplorerController {
     return partialMatch;
   }
 
+  resolveCodeTarget(tokenText) {
+    if (!this.filesMap || !this.filesMap.size) return null;
+    let raw = String(tokenText || '').trim();
+    if (!raw) return null;
+
+    raw = raw.replace(/^[`"'<]+|[`"'>]+$/g, '').trim();
+    if (!raw) return null;
+
+    let explicitLine = null;
+    const lineMatch = raw.match(/^(.*?):(\d+)(?:-\d+)?$/);
+    if (lineMatch) {
+      raw = lineMatch[1].trim();
+      explicitLine = parseInt(lineMatch[2], 10) || null;
+    }
+
+    const matchedFile = this._matchFilePath(raw);
+    if (matchedFile) {
+      return { file: matchedFile, line: explicitLine || 1 };
+    }
+
+    const noParens = raw.replace(/\([^)]*\)\s*$/, '').trim();
+    const candidates = [];
+    if (noParens) candidates.push(noParens);
+    if (noParens.includes('::')) {
+      const tail = noParens.split('::').pop().trim();
+      if (tail && !candidates.includes(tail)) candidates.push(tail);
+    }
+    if (noParens.includes('.')) {
+      const tail = noParens.split('.').pop().trim();
+      if (tail && !candidates.includes(tail)) candidates.push(tail);
+    }
+
+    if (this.projectSymbolIndex && this.projectSymbolIndex.size) {
+      for (const c of candidates) {
+        const rec = this.projectSymbolIndex.get(c);
+        if (rec && rec.targetFile) {
+          return {
+            file: rec.targetFile,
+            line: explicitLine || rec.line || 1,
+            symbol: rec.name
+          };
+        }
+      }
+    }
+
+    if (this.symbolIndex && this.symbolIndex.size) {
+      for (const c of candidates) {
+        const recs = this.symbolIndex.get(c);
+        if (recs && recs.length) {
+          const hit = recs.find((r) => r.name === noParens) || recs[0];
+          if (hit && hit.file) {
+            return {
+              file: hit.file,
+              line: explicitLine || hit.line || 1,
+              symbol: hit.name
+            };
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
   openLocation({ file = '', line = null, symbol = null, dirQuery = '' } = {}) {
     if (!this.filesMap.size) return false;
 
