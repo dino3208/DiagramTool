@@ -266,21 +266,23 @@
           <section class="studio-manual-box" id="manualPromptBox" hidden>
             <div class="studio-step-title">사용 중인 AI 도구를 선택하세요</div>
             <div class="studio-tool-pills" id="manualSubTabBar" role="tablist" aria-label="AI 도구 선택">
-              <button type="button" class="studio-subtab-btn active" data-manualtab="agent" data-tool="antigravity" role="tab" aria-selected="true">Antigravity</button>
+              <button type="button" class="studio-subtab-btn active" data-manualtab="agent" data-tool="codex" role="tab" aria-selected="true">Codex</button>
               <button type="button" class="studio-subtab-btn" data-manualtab="agent" data-tool="claude" role="tab" aria-selected="false">Claude Code</button>
+              <button type="button" class="studio-subtab-btn" data-manualtab="agent" data-tool="antigravity" role="tab" aria-selected="false">Antigravity</button>
               <button type="button" class="studio-subtab-btn" data-manualtab="agent" data-tool="cursor" role="tab" aria-selected="false">Cursor</button>
               <button type="button" class="studio-subtab-btn" data-manualtab="web" data-tool="web" role="tab" aria-selected="false">웹 채팅</button>
             </div>
 
             <div class="studio-manual-subpane" id="manualPaneAgent">
               <div class="studio-cli-card" id="skillShareCard">
-                <div class="studio-cli-card-label" id="wizardCliCardLabel">터미널에서 1줄로 스킬 설치 마법사 실행</div>
+                <div class="studio-cli-card-label" id="wizardCliCardLabel">터미널에서 1줄로 원스톱 설치 · 분석 · 웹 오픈</div>
                 <div class="studio-cli-cmd-row">
                   <code class="studio-cli-cmd" id="wizardCliCmd">npx github:dino3208/DiagramTool</code>
                   <button type="button" class="action-btn primary" id="btnCopyCliCmd">명령어 복사</button>
                 </div>
+                <div class="studio-key-note" id="wizardTerminalGuide">AI 앱 안이 아니라 프로젝트 폴더의 일반 터미널(PowerShell/터미널)에서 실행하세요. 설치부터 분석·웹 오픈까지 한 번에 진행됩니다.</div>
                 <div class="studio-cli-card-foot">
-                  <span class="studio-key-note" id="wizardCliHint">실행 후 도구와 설치 위치(프로젝트/전역)를 고르면 자동 설치됩니다.</span>
+                  <span class="studio-key-note" id="wizardCliHint">Codex: .agents/skills/diagramtool/ 경로에 자동 설치됩니다.</span>
                   <button type="button" class="action-btn" id="btnWizardToStep3">다음: 사용법 보기 →</button>
                 </div>
               </div>
@@ -446,7 +448,7 @@
             <div class="studio-cli-card">
               <div class="studio-cli-card-label">프로젝트가 열린 AI 에이전트 채팅창에 아래 문구를 입력하세요</div>
               <div class="studio-cli-cmd-row">
-                <code class="studio-cli-cmd" id="wizardInvokePhrase">/diagramtool로 분석해서 웹으로 열어줘</code>
+                <code class="studio-cli-cmd" id="wizardInvokePhrase">DiagramTool로 이 프로젝트 분석해서 웹으로 열어줘</code>
                 <button type="button" class="action-btn primary" id="btnCopyInvokePhrase">문구 복사</button>
               </div>
               <div class="studio-cli-card-foot">

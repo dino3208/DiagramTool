@@ -883,19 +883,22 @@ export class GenerateModalController {
       this.baseJson = window.__ARCH_VIEWER__?.getCurrentData?.() || null;
     }
     if (this.els.wizardCliCardLabel && this.els.wizardCliCmd && this.els.btnCopyCliCmd) {
+      const termGuide = document.getElementById('wizardTerminalGuide');
       if (isUpd) {
         this.els.wizardCliCardLabel.textContent = '코딩 에이전트에서 한 마디로 증분 갱신 (권장)';
-        this.els.wizardCliCmd.textContent = '/diagramtool 갱신해줘';
+        this.els.wizardCliCmd.textContent = 'DiagramTool로 아키텍처 JSON 갱신해줘';
         this.els.btnCopyCliCmd.textContent = '문구 복사';
+        if (termGuide) termGuide.hidden = true;
         if (this.els.wizardCliHint) {
           this.els.wizardCliHint.textContent = '에이전트가 변경된 파일만 분석해 기존 architecture.json을 자동 덮어씁니다.';
         }
       } else {
-        this.els.wizardCliCardLabel.textContent = '터미널에서 1줄로 스킬 설치 마법사 실행';
+        this.els.wizardCliCardLabel.textContent = '터미널에서 1줄로 원스톱 설치 · 분석 · 웹 오픈';
         this.els.wizardCliCmd.textContent = 'npx github:dino3208/DiagramTool';
         this.els.btnCopyCliCmd.textContent = '명령어 복사';
+        if (termGuide) termGuide.hidden = false;
         if (this.els.wizardCliHint) {
-          this.els.wizardCliHint.textContent = '실행 후 도구와 설치 위치(프로젝트/전역)를 고르면 자동 설치됩니다.';
+          this.els.wizardCliHint.textContent = 'Codex: .agents/skills/diagramtool/ 경로에 자동 설치됩니다.';
         }
       }
     }
@@ -1836,7 +1839,7 @@ export class GenerateModalController {
     }
     if (this.els.btnCopyInvokePhrase) {
       this.els.btnCopyInvokePhrase.addEventListener('click', async () => {
-        const phrase = this.els.wizardInvokePhrase?.textContent?.trim() || '/diagramtool로 분석해서 웹으로 열어줘';
+        const phrase = this.els.wizardInvokePhrase?.textContent?.trim() || 'DiagramTool로 이 프로젝트 분석해서 웹으로 열어줘';
         try {
           await navigator.clipboard.writeText(phrase);
           this._showToast('호출 문구가 복사되었습니다.');
@@ -1848,8 +1851,9 @@ export class GenerateModalController {
 
     if (this.els.manualSubTabBar) {
       const toolHints = {
-        antigravity: 'Antigravity: .agents/skills/diagramtool/ 경로에 자동 설치됩니다.',
+        codex: 'Codex: .agents/skills/diagramtool/ 경로에 자동 설치됩니다.',
         claude: 'Claude Code: .claude/skills/diagramtool/ 경로에 자동 설치됩니다.',
+        antigravity: 'Antigravity: .agents/skills/diagramtool/ 경로에 자동 설치됩니다.',
         cursor: 'Cursor: .agents/skills/diagramtool/ 경로에 자동 설치됩니다.'
       };
       this.els.manualSubTabBar.querySelectorAll('.studio-subtab-btn').forEach((btn) => {

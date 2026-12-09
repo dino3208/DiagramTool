@@ -1,6 +1,6 @@
 ---
 name: diagramtool
-description: DiagramTool 인터랙티브 아키텍처 다이어그램 뷰어용 JSON(`architecture.json`)을 생성·검증하고 Vercel 웹 뷰어로 여는 전용 스킬. 사용자가 `DiagramTool`, `/diagramtool`, `architecture.json`, `인터랙티브 뷰어`, `웹 다이어그램`, `단일 HTML 다이어그램`을 명시적으로 요청할 때만 사용합니다. When NOT to use: 일반 채팅에서 간단한 텍스트 요약이나 단순 Mermaid 코드 블록 설명만 물어볼 때는 이 스킬을 사용하지 마세요.
+description: DiagramTool 인터랙티브 아키텍처 다이어그램 뷰어용 JSON(`architecture.json`)을 생성·검증하고 Vercel 웹 뷰어로 여는 전용 스킬. 사용자가 `DiagramTool`, `diagramtool`, `architecture.json`, `인터랙티브 뷰어`, `웹 다이어그램`, `단일 HTML 다이어그램`을 명시적으로 요청할 때만 사용합니다. When NOT to use: 일반 채팅에서 간단한 텍스트 요약이나 단순 Mermaid 코드 블록 설명만 물어볼 때는 이 스킬을 사용하지 마세요.
 ---
 
 # DiagramTool — Architecture Diagram JSON Generator
@@ -8,12 +8,12 @@ description: DiagramTool 인터랙티브 아키텍처 다이어그램 뷰어용 
 현재 작업 중인 코드베이스를 직접 탐색해 `DiagramTool` 스키마(`architecture.schema.json`)에 맞는 `architecture.json`을 생성하고, 필요 시 배포된 DiagramTool 웹 뷰어(`https://diagram-tool-rho.vercel.app`)로 바로 엽니다.
 
 ## 사용 조건 (Triggers)
-- **사용할 때:** `DiagramTool`, `/diagramtool`, `architecture.json`, `인터랙티브 뷰어`, `웹 다이어그램`, `단일 HTML 다이어그램` 생성·갱신 요청
+- **사용할 때:** `DiagramTool`, `diagramtool`, `architecture.json`, `인터랙티브 뷰어`, `웹 다이어그램`, `단일 HTML 다이어그램` 생성·갱신 요청 (슬래시 `/` 없이 자연어 호출 지원)
 - **사용하지 않을 때 (When NOT to use):** 일반 대화에서 코드 구조의 간단한 텍스트 설명이나 채팅용 단일 Mermaid 블록만 요청한 경우
 
 ---
 
-## 증분 갱신 모드 (`/diagramtool 갱신해줘`)
+## 증분 갱신 모드 (`DiagramTool로 아키텍처 JSON 갱신해줘`)
 프로젝트에 이미 `docs/architecture.json`(또는 `architecture.json`)이 있고 사용자가 **"갱신 / 업데이트 / 최신화"**를 요청하면, 전체를 처음부터 재생성하지 말고 아래 **1단계 증분 갱신 절차**를 자동 실행합니다:
 1. **변경 파일 파악:** 기존 `architecture.json`을 읽고 `git status --short` 및 `git diff --name-only` (git 미사용 환경이면 최근 수정 시각 기준)로 추가·수정·삭제된 소스 파일만 추립니다.
 2. **최소 범위 수정:** 변경된 파일만 읽어 기존 JSON에서 영향받는 `nodes`, `symbols`, `views`만 수정·추가·제거합니다. (`owners`는 기존 `id`를 그대로 재사용하며 동의어·약어 중복 생성을 금지합니다.)
@@ -76,7 +76,7 @@ node <DiagramToolPath>/tools/validate.mjs <output-json-path> --strict
 - [ ] **표준 엣지 문법**: `-->`, `<-->`, `-.->`, `<-.->`만 사용
 
 #### B. 브라우저 자동 오픈 규칙 (2갈래)
-1. **사용자가 웹 오픈을 명시한 경우** (예: `"/diagramtool로 분석해서 웹으로 열어줘"`, `"DiagramTool 웹으로 열어줘"`):
+1. **사용자가 웹 오픈을 명시한 경우** (예: `"DiagramTool로 이 프로젝트 분석해서 웹으로 열어줘"`, `"DiagramTool 웹으로 열어줘"`):
    - JSON 생성·검증 직후 아래 1회용 로컬 브리지로 Vercel 웹 뷰어(`https://diagram-tool-rho.vercel.app`)를 자동으로 엽니다. (로드 즉시 브라우저 `IndexedDB`에 자동 저장되므로 임시 브리지 서버 종료 후 새로고침해도 유지됩니다.)
 2. **단순히 JSON 생성만 요청한 경우**:
    - 파일 생성·검증 완료 후 마지막 줄에 **"방금 만든 JSON을 DiagramTool 웹 뷰어로 바로 열까요?"** 라고 1줄 확인을 묻습니다.

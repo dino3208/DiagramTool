@@ -155,15 +155,15 @@ function renderFolderPopoverContent() {
       const quickCmd = document.createElement('div');
       quickCmd.className = 'studio-fp-quick-cmd';
       const cmdCode = document.createElement('code');
-      cmdCode.textContent = '/diagramtool 갱신해줘';
+      cmdCode.textContent = 'DiagramTool로 아키텍처 JSON 갱신해줘';
       const copyBtn = document.createElement('button');
       copyBtn.type = 'button';
       copyBtn.className = 'action-btn primary';
       copyBtn.textContent = '문구 복사';
       copyBtn.addEventListener('click', async () => {
         try {
-          await navigator.clipboard.writeText('/diagramtool 갱신해줘');
-          window.__ARCH_VIEWER__?.showStatus?.('"/diagramtool 갱신해줘" 복사됨 — 에이전트에 붙여넣으세요');
+          await navigator.clipboard.writeText('DiagramTool로 아키텍처 JSON 갱신해줘');
+          window.__ARCH_VIEWER__?.showStatus?.('"DiagramTool로 아키텍처 JSON 갱신해줘" 복사됨 — 에이전트에 붙여넣으세요');
           closeFolderPopover();
         } catch {
           window.__ARCH_VIEWER__?.showStatus?.('클립보드 복사 실패', true);

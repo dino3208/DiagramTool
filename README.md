@@ -9,17 +9,18 @@ Mermaid v11 `flowchart`와 `svg-pan-zoom`을 기반으로 하며, **아키텍처
 
 ## AI 스킬 설치 & 사용법 (Antigravity · Claude Code · Cursor · Codex)
 
-### 1) 터미널 1줄 설치 마법사 (가장 쉬움 · 권장)
+### 1) 터미널 1줄 원스톱 설치·실행 마법사 (가장 쉬움 · 권장)
 ```bash
 npx github:dino3208/DiagramTool
 ```
-실행 후 사용 중인 도구(`Antigravity` / `Claude Code` / `Cursor` / `전체 공통`)와 설치 위치(`현재 프로젝트` / `내 PC 전역`)만 고르면 자동으로 설치됩니다.  
+> AI 앱 안이 아니라 **프로젝트 폴더의 일반 터미널(PowerShell/터미널)**에서 실행하세요.  
+> PC에 설치된 AI CLI(`codex`, `claude`, `agy`)를 자동 감지해 도구(`Codex` / `Claude Code` / `Antigravity` / `Cursor` / `전체 공통`) 설치 직후 분석 및 웹 뷰어 오픈까지 한 번에 진행합니다.  
 *(또는 `npx skills add dino3208/DiagramTool`, 또는 웹 뷰어 `새 다이어그램 → 내 AI 에이전트에 설치`에서도 안내 및 수동 다운로드 가능)*
 
-### 2) 데스크탑 AI 앱 호출 예시
-분석할 프로젝트가 열린 AI 에이전트 채팅창에 아래처럼 입력하세요:
-- 최초 생성: **`/diagramtool로 분석해서 웹으로 열어줘`**
-- 코드 수정 후 갱신: **`/diagramtool 갱신해줘`** *(변경된 파일만 분석해 기존 `architecture.json`에 자동 덮어쓰기)*
+### 2) AI 에이전트 직접 호출 예시 (Codex · Claude · Antigravity · Cursor 공통)
+슬래시(`/`) 없이 프로젝트가 열린 AI 에이전트 채팅창에 아래처럼 입력하세요:
+- 최초 생성: **`DiagramTool로 이 프로젝트 분석해서 웹으로 열어줘`**
+- 코드 수정 후 갱신: **`DiagramTool로 아키텍처 JSON 갱신해줘`** *(변경된 파일만 분석해 기존 `architecture.json`에 자동 덮어쓰기)*
 
 에이전트가 코드베이스를 분석해 `architecture.json`을 생성·검증한 뒤 1회용 로컬 브리지로 Vercel 웹 뷰어를 자동으로 열어주며, 브라우저 `IndexedDB`에 자동 저장되어 새로고침(F5)해도 작업 상태가 유지됩니다.
 
