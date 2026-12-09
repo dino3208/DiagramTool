@@ -17,7 +17,8 @@ export class DetailPanelController {
     symbols,
     onSelectionChange,
     onJumpView,
-    onCloseRefit
+    onCloseRefit,
+    onOpenInExplorer
   }) {
     this.panelEl = panelEl;
     this.dpOwnerEl = dpOwnerEl;
@@ -32,15 +33,66 @@ export class DetailPanelController {
     this.onSelectionChange = onSelectionChange;
     this.onJumpView = onJumpView;
     this.onCloseRefit = onCloseRefit;
+    this.onOpenInExplorer = onOpenInExplorer;
 
     this.selectedIds = [];
     this.activeDetailId = null;
     this.detailStack = [];
     this.currentViewId = null;
     this.hoverTipEl = null;
+    this.activePathClickTarget = null;
 
     this._renderSyntaxLegend();
     this._initHoverTooltip();
+    this._bindHeaderPathClick();
+  }
+
+  _parseFileRef(rawRef) {
+    const text = String(rawRef || '').trim();
+    if (!text) return { file: '', line: null };
+    const m = text.match(/^(.*?):(\d+)(?:-\d+)?$/);
+    if (m) {
+      return {
+        file: m[1].trim(),
+        line: parseInt(m[2], 10) || null
+      };
+    }
+    return { file: text, line: null };
+  }
+
+  _triggerOpenInExplorer(payload) {
+    if (!this.onOpenInExplorer || !payload) return;
+    if (this.hoverTipEl) this.hoverTipEl.hidden = true;
+    this.onOpenInExplorer(payload);
+  }
+
+  _bindHeaderPathClick() {
+    if (!this.dpPathEl) return;
+    this.dpPathEl.addEventListener('click', () => {
+      if (!this.activePathClickTarget || !this.onOpenInExplorer) return;
+      this._triggerOpenInExplorer(this.activePathClickTarget);
+    });
+  }
+
+  _setHeaderPath(rawPath, symbolKey = null) {
+    if (!this.dpPathEl) return;
+    const text = String(rawPath || '').trim();
+    this.dpPathEl.textContent = text;
+    if (text && this.onOpenInExplorer) {
+      const parsed = this._parseFileRef(text);
+      this.activePathClickTarget = {
+        file: parsed.file,
+        line: parsed.line,
+        symbol: symbolKey || null,
+        dirQuery: parsed.file
+      };
+      this.dpPathEl.classList.add('dp-path-link');
+      this.dpPathEl.title = '클릭하여 코드 구조 탐색기에서 열기';
+    } else {
+      this.activePathClickTarget = null;
+      this.dpPathEl.classList.remove('dp-path-link');
+      this.dpPathEl.removeAttribute('title');
+    }
   }
 
   _initHoverTooltip() {
@@ -315,7 +367,7 @@ export class DetailPanelController {
       this.dpClEl.textContent = sym.kind || '';
       this.dpTitleEl.textContent = current.key;
       this.dpTitleEl.className = 'dp-title ' + this.highlighter.classifyCodeToken(current.key, current.key);
-      this.dpPathEl.textContent = sym.file || '';
+      this._setHeaderPath(sym.file || sym.snippet?.file || '', current.key);
 
       const backBar = document.createElement('div');
       backBar.className = 'dp-back-bar';
@@ -351,9 +403,9 @@ export class DetailPanelController {
       }
 
       if (sym.snippet && sym.snippet.code) {
-        this.dpBodyEl.appendChild(this._buildSnippetCard(sym));
+        this.dpBodyEl.appendChild(this._buildSnippetCard(sym, current.key));
       } else if (sym.file) {
-        const fileBar = this._buildFileOnlyBar(sym.file);
+        const fileBar = this._buildFileOnlyBar(sym.file, current.key);
         if (fileBar) this.dpBodyEl.appendChild(fileBar);
       }
 
@@ -404,7 +456,7 @@ export class DetailPanelController {
       this.dpClEl.textContent = info.meta || '';
       this.dpTitleEl.textContent = info.title || current.id;
       this.dpTitleEl.className = 'dp-title';
-      this.dpPathEl.textContent = info.path || '';
+      this._setHeaderPath(info.path || '', null);
 
       this._appendChipsBar();
 
@@ -501,13 +553,34 @@ export class DetailPanelController {
     return out.slice(0, 8);
   }
 
-  _renderCodeLines(container, codeText, startLine = 1, highlightLine = null) {
+  _renderCodeLines(container, codeText, startLine = 1, highlightLine = null, jumpMeta = null) {
     const lines = String(codeText || '').split(/\r?\n/);
+    const canJump = !!(this.onOpenInExplorer && jumpMeta && jumpMeta.file);
     lines.forEach((line, idx) => {
       const lnNum = startLine + idx;
       const row = document.createElement('div');
-      row.className = 'dp-code-line' + (highlightLine === lnNum ? ' highlight' : '');
+      row.className = 'dp-code-line'
+        + (highlightLine === lnNum ? ' highlight' : '')
+        + (canJump ? ' dp-code-line-jump' : '');
       row.dataset.line = String(lnNum);
+      if (canJump) {
+        row.title = `클릭하여 탐색기에서 열기 (${jumpMeta.file}:${lnNum})`;
+        row.addEventListener('click', (e) => {
+          const sel = window.getSelection?.()?.toString?.() || '';
+          if (sel.trim()) return;
+          const tokSpan = e.target?.closest?.('.dp-code-txt span[data-tok]');
+          if (tokSpan) {
+            const tok = tokSpan.getAttribute('data-tok');
+            if (tok && this.symbols[tok]) return;
+          }
+          e.stopPropagation();
+          this._triggerOpenInExplorer({
+            file: jumpMeta.file,
+            line: lnNum,
+            symbol: jumpMeta.symbol || null
+          });
+        });
+      }
 
       const lnEl = document.createElement('span');
       lnEl.className = 'dp-code-ln';
@@ -523,8 +596,9 @@ export class DetailPanelController {
     });
   }
 
-  _buildFileOnlyBar(fileRef) {
-    const cleanPath = String(fileRef || '').replace(/:\d+(?:-\d+)?$/, '').trim();
+  _buildFileOnlyBar(fileRef, symbolKey = null) {
+    const parsed = this._parseFileRef(fileRef);
+    const cleanPath = parsed.file;
     const fullFiles = window.__ARCH_SOURCE_FILES__;
     const hasFull = !!(fullFiles && fullFiles.has(cleanPath));
     if (!cleanPath) return null;
@@ -537,11 +611,40 @@ export class DetailPanelController {
     bar.style.cursor = 'default';
 
     const meta = document.createElement('span');
-    meta.className = 'dp-code-meta';
+    meta.className = 'dp-code-meta' + (this.onOpenInExplorer ? ' dp-code-meta-link' : '');
     meta.textContent = `출처 · ${fileRef}`;
+    if (this.onOpenInExplorer) {
+      meta.title = '클릭하여 코드 구조 탐색기에서 열기';
+      meta.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._triggerOpenInExplorer({
+          file: cleanPath,
+          line: parsed.line,
+          symbol: symbolKey || null,
+          dirQuery: cleanPath
+        });
+      });
+    }
 
     const actions = document.createElement('div');
     actions.className = 'dp-code-actions';
+
+    if (this.onOpenInExplorer) {
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'dp-code-btn';
+      openBtn.textContent = '탐색기에서 열기';
+      openBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._triggerOpenInExplorer({
+          file: cleanPath,
+          line: parsed.line,
+          symbol: symbolKey || null,
+          dirQuery: cleanPath
+        });
+      });
+      actions.appendChild(openBtn);
+    }
 
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
@@ -560,8 +663,7 @@ export class DetailPanelController {
     actions.appendChild(copyBtn);
 
     if (hasFull) {
-      const m = String(fileRef).match(/:(\d+)/);
-      const targetLine = m ? parseInt(m[1], 10) : 1;
+      const targetLine = parsed.line || 1;
       const fullBtn = document.createElement('button');
       fullBtn.type = 'button';
       fullBtn.className = 'dp-code-btn';
@@ -579,8 +681,12 @@ export class DetailPanelController {
     return card;
   }
 
-  _buildSnippetCard(sym) {
+  _buildSnippetCard(sym, symbolKey = null) {
     const sn = sym.snippet;
+    const parsedFile = this._parseFileRef(sn.file || sym.file || '');
+    const targetFile = parsedFile.file;
+    const targetLine = sn.highlightLine || sn.startLine || parsedFile.line || 1;
+
     const details = document.createElement('details');
     details.className = 'dp-code-card';
     details.open = true;
@@ -589,13 +695,45 @@ export class DetailPanelController {
     summary.className = 'dp-code-summary';
 
     const meta = document.createElement('span');
-    meta.className = 'dp-code-meta';
+    meta.className = 'dp-code-meta' + (this.onOpenInExplorer && targetFile ? ' dp-code-meta-link' : '');
     const rangeStr = sn.startLine && sn.endLine ? `L${sn.startLine}~L${sn.endLine}` : '';
     meta.textContent = `코드 출처 · ${sn.file || sym.file || ''}${rangeStr ? ` (${rangeStr})` : ''}`;
-    meta.title = meta.textContent;
+    meta.title = this.onOpenInExplorer && targetFile
+      ? `${meta.textContent} — 클릭하여 탐색기에서 열기`
+      : meta.textContent;
+    if (this.onOpenInExplorer && targetFile) {
+      meta.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this._triggerOpenInExplorer({
+          file: targetFile,
+          line: targetLine,
+          symbol: symbolKey || null,
+          dirQuery: targetFile
+        });
+      });
+    }
 
     const actions = document.createElement('div');
     actions.className = 'dp-code-actions';
+
+    if (this.onOpenInExplorer && targetFile) {
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'dp-code-btn';
+      openBtn.textContent = '탐색기에서 열기';
+      openBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this._triggerOpenInExplorer({
+          file: targetFile,
+          line: targetLine,
+          symbol: symbolKey || null,
+          dirQuery: targetFile
+        });
+      });
+      actions.appendChild(openBtn);
+    }
 
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
@@ -634,7 +772,13 @@ export class DetailPanelController {
 
     const scroll = document.createElement('div');
     scroll.className = 'dp-code-scroll';
-    this._renderCodeLines(scroll, sn.code, sn.startLine || 1, sn.highlightLine || null);
+    this._renderCodeLines(
+      scroll,
+      sn.code,
+      sn.startLine || 1,
+      sn.highlightLine || null,
+      targetFile ? { file: targetFile, symbol: symbolKey || null } : null
+    );
     details.appendChild(scroll);
     return details;
   }

@@ -1276,6 +1276,33 @@ button.action-btn.toggle-on {
   color: #fde047;
 }
 
+/* 상세 패널 → 코드 구조 탐색기 점프 인터랙션 */
+.dp-path-link {
+  cursor: pointer;
+  transition: color 0.12s;
+}
+.dp-path-link:hover {
+  color: #93c5fd;
+  text-decoration: underline;
+}
+.dp-code-meta-link {
+  cursor: pointer;
+  transition: color 0.12s;
+}
+.dp-code-meta-link:hover {
+  color: #93c5fd;
+  text-decoration: underline;
+}
+.dp-code-line.dp-code-line-jump {
+  cursor: pointer;
+}
+.dp-code-line.dp-code-line-jump:hover {
+  background: rgba(59, 130, 246, 0.12);
+}
+.dp-code-line.dp-code-line-jump:hover .dp-code-ln {
+  color: #93c5fd;
+}
+
 .ce-tree-head-right {
   display: flex;
   align-items: center;

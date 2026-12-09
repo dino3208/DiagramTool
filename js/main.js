@@ -439,7 +439,19 @@ function loadArchitectureData(data, { persist = true, workspaceMode = null, view
       symbols: data.symbols || {},
       onSelectionChange: (ids) => refreshVisuals(ids),
       onJumpView: (vid) => renderView(vid),
-      onCloseRefit: () => refitPanZoom()
+      onCloseRefit: () => refitPanZoom(),
+      onOpenInExplorer: ({ file, line, symbol, dirQuery }) => {
+        const ok = state.codeExplorer?.openLocation({ file, line, symbol, dirQuery });
+        if (!ok) {
+          showStatus('탐색기에 일치하는 파일이 없습니다. 로컬 폴더를 연결하면 전체 소스를 볼 수 있습니다.', true);
+          return false;
+        }
+        setWorkspaceMode('code');
+        if (line) {
+          requestAnimationFrame(() => state.codeExplorer?._scrollToCodeLine?.(line));
+        }
+        return true;
+      }
     });
   } else {
     state.detailPanel.updateContext({

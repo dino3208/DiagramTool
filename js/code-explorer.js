@@ -577,6 +577,66 @@ export class CodeExplorerController {
     }
   }
 
+  _matchFilePath(rawFile) {
+    if (!rawFile || !this.filesMap.size) return null;
+    const clean = this._normalizeFilePath(rawFile).replace(/^\.\//, '');
+    if (!clean) return null;
+    if (this.filesMap.has(clean)) return clean;
+
+    const cleanLow = clean.toLowerCase();
+    const suffix = '/' + cleanLow;
+    let partialMatch = null;
+    for (const p of this.filesMap.keys()) {
+      const pLow = p.toLowerCase();
+      if (pLow === cleanLow) return p;
+      if (pLow.endsWith(suffix)) return p;
+      if (!partialMatch && !cleanLow.includes('/') && pLow.endsWith('/' + cleanLow)) {
+        partialMatch = p;
+      }
+    }
+    return partialMatch;
+  }
+
+  openLocation({ file = '', line = null, symbol = null, dirQuery = '' } = {}) {
+    if (!this.filesMap.size) return false;
+
+    const matchedFile = this._matchFilePath(file);
+    if (matchedFile) {
+      if (!this.paneVisibility.code) {
+        this.paneVisibility.code = true;
+        this._syncPaneVisibility();
+      }
+      this._selectFile(matchedFile, {
+        pushHistory: true,
+        highlightLine: line || null,
+        focusSymbol: symbol || null
+      });
+      if (line) {
+        setTimeout(() => this._scrollToCodeLine(line), 40);
+      }
+      return true;
+    }
+
+    const rawDir = String(dirQuery || file || '').replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+|\/+$/g, '').trim();
+    if (rawDir) {
+      const lowDir = rawDir.toLowerCase();
+      const allPaths = Array.from(this.filesMap.keys()).sort();
+      const dirHit = allPaths.find((p) => p.toLowerCase().startsWith(lowDir + '/') || p.toLowerCase().includes('/' + lowDir + '/'))
+        || allPaths.find((p) => p.toLowerCase().includes(lowDir));
+      if (dirHit) {
+        if (!this.paneVisibility.code) {
+          this.paneVisibility.code = true;
+          this._syncPaneVisibility();
+        }
+        this._selectFile(dirHit, { pushHistory: true, highlightLine: line || null, focusSymbol: symbol || null });
+        if (line) setTimeout(() => this._scrollToCodeLine(line), 40);
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   _syncFolderBar() {
     if (!this.els.folderBar || !this.els.linkFolderBtn) return;
     const canLink = typeof window.__ARCH_LINK_FOLDER__ === 'function';
