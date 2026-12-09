@@ -153,7 +153,13 @@ export class DetailPanelController {
         dEl.textContent = info.desc;
         this.hoverTipEl.appendChild(dEl);
       }
-      if (info?.clickable) {
+      const isInExplorer = !!span.closest?.('#codeExplorerWorkspace');
+      if (isInExplorer && (info?.clickable || explorerTarget)) {
+        const hEl = document.createElement('div');
+        hEl.className = 'dp-hover-hint';
+        hEl.textContent = '클릭 · F12로 정의 이동 / Shift+F12 참조 찾기';
+        this.hoverTipEl.appendChild(hEl);
+      } else if (info?.clickable) {
         const hEl = document.createElement('div');
         hEl.className = 'dp-hover-hint';
         hEl.textContent = '클릭하여 심볼 상세로 이동';
@@ -198,6 +204,7 @@ export class DetailPanelController {
     });
 
     document.addEventListener('click', (e) => {
+      if (e.target?.closest?.('#codeExplorerWorkspace')) return;
       const span = e.target?.closest?.('.dp-sig-box span[data-tok], .dp-code-txt span[data-tok]');
       if (!span) return;
       const tok = span.getAttribute('data-tok');

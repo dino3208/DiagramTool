@@ -24,7 +24,11 @@ export class CodeExplorerController {
     this.calledByMap = new Map(); // shortName -> [{ name, shortName, file, line }]
     this.activeFilePath = null;
     this.activeSymbolName = null;
+    this.activeLine = 1;
     this.historyStack = [];
+    this.forwardStack = [];
+    this.hoveredToken = null;
+    this.peekPopoverEl = null;
     this.searchQuery = '';
     this.onlyKeyFiles = false;
     this.outlineSortMode = 'line'; // 'line' | 'importance'
@@ -85,7 +89,10 @@ export class CodeExplorerController {
       <section class="ce-mid-pane" data-ce="midPane">
         <div class="ce-mid-header">
           <div class="ce-mid-nav">
-            <button type="button" class="dp-back-btn" data-ce="backBtn" hidden>← 뒤로</button>
+            <div class="ce-nav-btns">
+              <button type="button" class="dp-back-btn ce-nav-btn" data-ce="backBtn" disabled title="뒤로 (Alt+←)">← 뒤로</button>
+              <button type="button" class="dp-back-btn ce-nav-btn" data-ce="forwardBtn" disabled title="앞으로 (Alt+→)">앞으로 →</button>
+            </div>
             <span class="ce-active-path" data-ce="activePath">파일을 선택하세요</span>
           </div>
           <div class="ce-mid-tools">
@@ -154,6 +161,7 @@ export class CodeExplorerController {
       keyFilterBtn: this.rootEl.querySelector('[data-ce="keyFilter"]'),
       treeList: this.rootEl.querySelector('[data-ce="treeList"]'),
       backBtn: this.rootEl.querySelector('[data-ce="backBtn"]'),
+      forwardBtn: this.rootEl.querySelector('[data-ce="forwardBtn"]'),
       activePath: this.rootEl.querySelector('[data-ce="activePath"]'),
       copyPathBtn: this.rootEl.querySelector('[data-ce="copyPathBtn"]'),
       graphSwitch: this.rootEl.querySelector('[data-ce="graphSwitch"]'),
@@ -236,11 +244,10 @@ export class CodeExplorerController {
       });
     }
 
-    this.els.backBtn.addEventListener('click', () => {
-      if (!this.historyStack.length) return;
-      const prev = this.historyStack.pop();
-      this._selectFile(prev, { pushHistory: false });
-    });
+    this.els.backBtn.addEventListener('click', () => this._goBack());
+    if (this.els.forwardBtn) {
+      this.els.forwardBtn.addEventListener('click', () => this._goForward());
+    }
 
     this.els.copyPathBtn.addEventListener('click', async () => {
       if (!this.activeFilePath) return;
@@ -312,22 +319,488 @@ export class CodeExplorerController {
     }, true);
 
     this._bindSplitters();
+    this._bindCodeNavigation();
+  }
 
-    // Go-to-definition click on project symbol tokens inside code preview
-    this.els.codeBody.addEventListener('click', (e) => {
+  _bindCodeNavigation() {
+    this.els.codeBody.addEventListener('mouseover', (e) => {
       const span = e.target?.closest?.('.dp-code-txt span[data-tok]');
       if (!span) return;
       const tok = span.getAttribute('data-tok');
-      if (!tok || this.data?.symbols?.[tok]) return;
-      const proj = this._lookupProjectSymbol(tok);
-      if (proj && proj.targetFile && this.filesMap.has(proj.targetFile)) {
-        if (proj.targetFile === this.activeFilePath) {
-          this._scrollToCodeLine(proj.line || 1);
-        } else {
-          this._selectFile(proj.targetFile, { highlightLine: proj.line || 1 });
-        }
+      if (!tok) return;
+      const lineRow = span.closest('.dp-code-line');
+      const line = parseInt(lineRow?.dataset?.line || '0', 10) || this.activeLine || 1;
+      this.hoveredToken = { tok, span, line };
+      if (!span.classList.contains('tok-clickable')) {
+        const defs = this._collectDefinitions(tok, line);
+        if (defs.length) span.classList.add('tok-clickable');
       }
     });
+
+    this.els.codeBody.addEventListener('mouseout', (e) => {
+      const span = e.target?.closest?.('.dp-code-txt span[data-tok]');
+      if (!span) return;
+      if (this.hoveredToken?.span === span) {
+        this.hoveredToken = null;
+      }
+    });
+
+    // Go-to-definition click / Ctrl+click on project symbol & header tokens inside code preview
+    this.els.codeBody.addEventListener('click', (e) => {
+      const sel = window.getSelection?.()?.toString?.() || '';
+      if (sel.trim()) return;
+
+      const lineRow = e.target?.closest?.('.dp-code-line');
+      const originLine = parseInt(lineRow?.dataset?.line || '0', 10) || this.activeLine || 1;
+      if (lineRow) this.activeLine = originLine;
+
+      const span = e.target?.closest?.('.dp-code-txt span[data-tok]');
+      if (!span) return;
+      const tok = span.getAttribute('data-tok');
+      if (!tok) return;
+
+      const jumped = this._triggerGoToDefinition(tok, span.getBoundingClientRect(), originLine);
+      if (jumped) {
+        e.stopPropagation();
+      }
+    });
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('keydown', (e) => {
+        if (!this.rootEl || this.rootEl.hidden) return;
+        const tag = (e.target?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) return;
+
+        if (e.key === 'Escape' && this.peekPopoverEl && !this.peekPopoverEl.hidden) {
+          e.preventDefault();
+          this._closePeekPopover();
+          return;
+        }
+        if (e.altKey && e.key === 'ArrowLeft') {
+          e.preventDefault();
+          this._goBack();
+          return;
+        }
+        if (e.altKey && e.key === 'ArrowRight') {
+          e.preventDefault();
+          this._goForward();
+          return;
+        }
+        if (e.key === 'F12') {
+          if (!this.hoveredToken?.tok) return;
+          e.preventDefault();
+          const { tok, span, line } = this.hoveredToken;
+          const rect = span?.getBoundingClientRect?.() || this.els.codeBody.getBoundingClientRect();
+          if (e.shiftKey) {
+            this._triggerFindReferences(tok, rect, line);
+          } else {
+            this._triggerGoToDefinition(tok, rect, line);
+          }
+        }
+      });
+
+      document.addEventListener('mousedown', (e) => {
+        if (!this.peekPopoverEl || this.peekPopoverEl.hidden) return;
+        if (this.peekPopoverEl.contains(e.target)) return;
+        this._closePeekPopover();
+      });
+    }
+  }
+
+  _syncNavButtons() {
+    if (this.els.backBtn) {
+      this.els.backBtn.disabled = this.historyStack.length === 0;
+    }
+    if (this.els.forwardBtn) {
+      this.els.forwardBtn.disabled = this.forwardStack.length === 0;
+    }
+  }
+
+  _getCurrentLocation() {
+    const highlighted = this.els.codeBody?.querySelector?.('.dp-code-line.highlight');
+    const hlLine = parseInt(highlighted?.dataset?.line || '0', 10);
+    return {
+      file: this.activeFilePath,
+      line: this.activeLine || hlLine || 1,
+      symbol: this.activeSymbolName || null
+    };
+  }
+
+  _navigateTo(file, { line = 1, symbol = null, pushHistory = true, clearForward = true } = {}) {
+    if (!file || !this.filesMap.has(file)) return false;
+    const targetLine = line || 1;
+    this._closePeekPopover();
+
+    if (pushHistory && this.activeFilePath) {
+      const cur = this._getCurrentLocation();
+      if (cur.file !== file || cur.line !== targetLine) {
+        this.historyStack.push(cur);
+        if (this.historyStack.length > 60) this.historyStack.shift();
+        if (clearForward) this.forwardStack = [];
+      }
+    }
+
+    if (file === this.activeFilePath) {
+      this.activeLine = targetLine;
+      if (symbol) this.activeSymbolName = symbol;
+      this._scrollToCodeLine(targetLine);
+      this._syncNavButtons();
+      return true;
+    }
+
+    this._selectFile(file, {
+      pushHistory: false,
+      highlightLine: targetLine,
+      focusSymbol: symbol
+    });
+    this._syncNavButtons();
+    return true;
+  }
+
+  _goBack() {
+    if (!this.historyStack.length) return;
+    this._closePeekPopover();
+    if (this.activeFilePath) {
+      this.forwardStack.push(this._getCurrentLocation());
+      if (this.forwardStack.length > 60) this.forwardStack.shift();
+    }
+    const prev = this.historyStack.pop();
+    if (!prev?.file) {
+      this._syncNavButtons();
+      return;
+    }
+    this._navigateTo(prev.file, {
+      line: prev.line || 1,
+      symbol: prev.symbol || null,
+      pushHistory: false,
+      clearForward: false
+    });
+  }
+
+  _goForward() {
+    if (!this.forwardStack.length) return;
+    this._closePeekPopover();
+    if (this.activeFilePath) {
+      this.historyStack.push(this._getCurrentLocation());
+      if (this.historyStack.length > 60) this.historyStack.shift();
+    }
+    const next = this.forwardStack.pop();
+    if (!next?.file) {
+      this._syncNavButtons();
+      return;
+    }
+    this._navigateTo(next.file, {
+      line: next.line || 1,
+      symbol: next.symbol || null,
+      pushHistory: false,
+      clearForward: false
+    });
+  }
+
+  _fileExtRole(filePath) {
+    const clean = String(filePath || '').replace(/\\/g, '/');
+    const name = clean.includes('/') ? clean.slice(clean.lastIndexOf('/') + 1) : clean;
+    const dot = name.lastIndexOf('.');
+    const base = (dot >= 0 ? name.slice(0, dot) : name).toLowerCase();
+    const ext = (dot >= 0 ? name.slice(dot) : '').toLowerCase();
+    let role = 'other';
+    if (/^\.(?:h|hpp|hh|hxx|inl)$/.test(ext)) role = 'header';
+    else if (/^\.(?:cpp|cc|cxx|c|mm)$/.test(ext)) role = 'impl';
+    return { base, ext, role };
+  }
+
+  _collectDefinitions(rawTok, originLine = null) {
+    if (!rawTok || !this.filesMap.size) return [];
+    const headerRec = this._lookupProjectHeader(rawTok);
+    if (headerRec && headerRec.targetFile && this.filesMap.has(headerRec.targetFile)) {
+      return [{
+        file: headerRec.targetFile,
+        line: 1,
+        name: headerRec.name,
+        kind: '헤더',
+        sig: headerRec.sig || headerRec.targetFile
+      }];
+    }
+
+    const tok = String(rawTok).trim().replace(/\([^)]*\)\s*$/, '');
+    const shortTok = this._shortSymName(tok);
+    if (!shortTok) return [];
+
+    const byKey = new Map();
+    const addCandidate = (cand) => {
+      if (!cand || !cand.file || !this.filesMap.has(cand.file)) return;
+      const ln = cand.line || 1;
+      const key = `${cand.file}:${ln}`;
+      const prev = byKey.get(key);
+      if (!prev || (!prev.sig && cand.sig)) {
+        byKey.set(key, {
+          file: cand.file,
+          line: ln,
+          name: cand.name || shortTok,
+          kind: cand.kind || 'Symbol',
+          sig: cand.sig || ''
+        });
+      }
+    };
+
+    // 1. Collect from symbolIndex (all scanned symbols across filesMap)
+    const idxRecs = this.symbolIndex.get(shortTok) || [];
+    for (const r of idxRecs) {
+      const entry = this.filesMap.get(r.file);
+      const fullSym = entry?.symbols?.find((s) => s.name === r.name && (s.line || 1) === (r.line || 1));
+      addCandidate({
+        file: r.file,
+        line: r.line || 1,
+        name: r.name,
+        kind: r.kind || fullSym?.kind || 'Symbol',
+        sig: fullSym?.sig || ''
+      });
+    }
+
+    // 2. Collect from architecture data.symbols
+    const symDict = this.data?.symbols || {};
+    for (const [sKey, sym] of Object.entries(symDict)) {
+      if (sKey !== tok && sKey !== shortTok && this._shortSymName(sKey) !== shortTok) continue;
+      const rawRef = sym?.snippet?.file || sym?.file;
+      const matched = this._matchFilePath(rawRef);
+      if (!matched) continue;
+      const m = String(sym?.file || '').match(/:(\d+)/);
+      const ln = sym?.snippet?.highlightLine || (m ? parseInt(m[1], 10) : 1);
+      addCandidate({
+        file: matched,
+        line: ln,
+        name: sKey,
+        kind: sym.kind || 'Symbol',
+        sig: sym.sig || ''
+      });
+    }
+
+    // 3. Direct file name match fallback
+    if (!byKey.size) {
+      const matchedFile = this._matchFilePath(tok);
+      if (matchedFile) {
+        addCandidate({ file: matchedFile, line: 1, name: matchedFile, kind: 'File', sig: matchedFile });
+      }
+    }
+
+    const list = Array.from(byKey.values());
+    if (list.length <= 1) return list;
+
+    const curInfo = this._fileExtRole(this.activeFilePath);
+    const curLine = originLine || this.activeLine || 1;
+    const score = (c) => {
+      let s = 0;
+      const info = this._fileExtRole(c.file);
+      const sameBase = curInfo.base && info.base === curInfo.base;
+      const oppositeRole = (curInfo.role === 'header' && info.role === 'impl')
+        || (curInfo.role === 'impl' && info.role === 'header');
+      if (sameBase && oppositeRole) s += 100;
+      else if (sameBase) s += 15;
+      if (c.name === tok) s += 30;
+      const isCurrentSpot = c.file === this.activeFilePath && Math.abs((c.line || 1) - curLine) <= 1;
+      if (!isCurrentSpot) s += 20;
+      return s;
+    };
+
+    list.sort((a, b) => score(b) - score(a) || a.file.localeCompare(b.file) || (a.line - b.line));
+    return list;
+  }
+
+  _collectReferences(rawTok) {
+    const tok = String(rawTok || '').trim().replace(/^[`"'<]+|[`"'>]+$/g, '').replace(/\([^)]*\)\s*$/, '');
+    const shortTok = this._shortSymName(tok);
+    if (!shortTok || !this.filesMap.size) return [];
+
+    const byKey = new Map();
+    const addRef = (item) => {
+      if (!item?.file || !this.filesMap.has(item.file)) return;
+      const ln = item.line || 1;
+      const key = `${item.file}:${ln}`;
+      const prev = byKey.get(key);
+      if (!prev || (!prev.sig && item.sig)) {
+        byKey.set(key, item);
+      }
+    };
+
+    // 1. From calledByMap
+    const callers = this.calledByMap.get(shortTok) || [];
+    for (const c of callers) {
+      addRef({
+        file: c.file,
+        line: c.line || 1,
+        name: c.name || c.shortName,
+        kind: '호출처',
+        sig: c.label ? `${c.name} — ${c.label}` : `${c.name}()`
+      });
+    }
+
+    // 2. Scan available full source files for exact token references
+    const esc = shortTok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`\\b${esc}\\b`);
+    const fullFiles = typeof window !== 'undefined' ? window.__ARCH_SOURCE_FILES__ : null;
+    const defs = new Set(this._collectDefinitions(tok).map((d) => `${d.file}:${d.line}`));
+    let scannedHits = 0;
+
+    for (const entry of this.filesMap.values()) {
+      if (scannedHits >= 60) break;
+      const text = fullFiles?.get(entry.path) ?? entry.code ?? null;
+      if (!text || !text.includes(shortTok)) continue;
+      const lines = text.split(/\r?\n/);
+      for (let i = 0; i < lines.length; i++) {
+        const lineText = lines[i];
+        if (!re.test(lineText)) continue;
+        const ln = i + 1;
+        if (defs.has(`${entry.path}:${ln}`)) continue;
+        addRef({
+          file: entry.path,
+          line: ln,
+          name: shortTok,
+          kind: '참조',
+          sig: lineText.trim().slice(0, 120)
+        });
+        scannedHits += 1;
+        if (scannedHits >= 60) break;
+      }
+    }
+
+    return Array.from(byKey.values()).sort((a, b) => a.file.localeCompare(b.file) || (a.line - b.line));
+  }
+
+  _triggerGoToDefinition(tok, anchorRect, originLine = null) {
+    if (originLine) this.activeLine = originLine;
+    const defs = this._collectDefinitions(tok, originLine);
+    if (!defs.length) return false;
+
+    if (defs.length === 1) {
+      return this._navigateTo(defs[0].file, {
+        line: defs[0].line,
+        symbol: defs[0].name
+      });
+    }
+
+    const enriched = defs.map((d) => {
+      const roleInfo = this._fileExtRole(d.file);
+      const badge = roleInfo.role === 'header'
+        ? '선언'
+        : roleInfo.role === 'impl'
+          ? '구현'
+          : (d.kind || '정의');
+      return { ...d, badge };
+    });
+
+    this._openPeekPopover({
+      title: `정의 선택 · ${tok} (${enriched.length})`,
+      items: enriched,
+      anchorRect
+    });
+    return true;
+  }
+
+  _triggerFindReferences(tok, anchorRect, originLine = null) {
+    if (originLine) this.activeLine = originLine;
+    const refs = this._collectReferences(tok);
+    this._openPeekPopover({
+      title: `참조 찾기 · ${tok} (${refs.length})`,
+      items: refs.map((r) => ({ ...r, badge: r.kind || '참조' })),
+      anchorRect,
+      emptyText: `'${tok}'에 대한 호출 또는 참조를 찾지 못했습니다.`
+    });
+    return true;
+  }
+
+  _ensurePeekPopover() {
+    if (this.peekPopoverEl) return this.peekPopoverEl;
+    const el = document.createElement('div');
+    el.className = 'ce-peek-popover';
+    el.hidden = true;
+    document.body.appendChild(el);
+    this.peekPopoverEl = el;
+    return el;
+  }
+
+  _closePeekPopover() {
+    if (this.peekPopoverEl) this.peekPopoverEl.hidden = true;
+  }
+
+  _openPeekPopover({ title, items, anchorRect, emptyText = '일치하는 항목이 없습니다.' }) {
+    const pop = this._ensurePeekPopover();
+    pop.innerHTML = '';
+
+    const head = document.createElement('div');
+    head.className = 'ce-peek-head';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'ce-peek-title';
+    titleEl.textContent = title;
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'ce-peek-close';
+    closeBtn.textContent = '×';
+    closeBtn.title = '닫기 (Esc)';
+    closeBtn.addEventListener('click', () => this._closePeekPopover());
+    head.appendChild(titleEl);
+    head.appendChild(closeBtn);
+    pop.appendChild(head);
+
+    const list = document.createElement('div');
+    list.className = 'ce-peek-list';
+    if (!items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'ce-peek-empty';
+      empty.textContent = emptyText;
+      list.appendChild(empty);
+    } else {
+      items.forEach((item, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ce-peek-item' + (idx === 0 ? ' primary' : '');
+
+        const topRow = document.createElement('div');
+        topRow.className = 'ce-peek-item-top';
+
+        const badge = document.createElement('span');
+        badge.className = 'ce-peek-badge';
+        badge.textContent = item.badge || item.kind || '정의';
+
+        const loc = document.createElement('span');
+        loc.className = 'ce-peek-loc';
+        loc.textContent = `${item.file}:${item.line || 1}`;
+        loc.title = `${item.file}:${item.line || 1}`;
+
+        topRow.appendChild(badge);
+        topRow.appendChild(loc);
+        btn.appendChild(topRow);
+
+        if (item.sig) {
+          const sig = document.createElement('div');
+          sig.className = 'ce-peek-sig';
+          sig.textContent = item.sig;
+          btn.appendChild(sig);
+        }
+
+        btn.addEventListener('click', () => {
+          this._navigateTo(item.file, {
+            line: item.line || 1,
+            symbol: item.name || null
+          });
+        });
+        list.appendChild(btn);
+      });
+    }
+    pop.appendChild(list);
+
+    pop.hidden = false;
+    const pad = 12;
+    const popRect = pop.getBoundingClientRect();
+    let left = anchorRect ? anchorRect.left : (window.innerWidth - popRect.width) / 2;
+    let top = anchorRect ? anchorRect.bottom + 6 : 120;
+    if (left + popRect.width > window.innerWidth - pad) {
+      left = Math.max(pad, window.innerWidth - popRect.width - pad);
+    }
+    if (top + popRect.height > window.innerHeight - pad) {
+      top = Math.max(pad, (anchorRect ? anchorRect.top : window.innerHeight / 2) - popRect.height - 6);
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
   }
 
   _syncPaneVisibility() {
@@ -721,7 +1194,11 @@ export class CodeExplorerController {
     this.highlighter = highlighter;
     this.filesMap = new Map();
     this.historyStack = [];
+    this.forwardStack = [];
     this.activeFilePath = null;
+    this.activeLine = 1;
+    this._closePeekPopover();
+    this._syncNavButtons();
     this._syncFolderBar();
 
     const idxFiles = data?.codeIndex?.files || {};
@@ -1117,12 +1594,16 @@ export class CodeExplorerController {
 
   _selectFile(filePath, { pushHistory = true, highlightLine = null, focusSymbol = null } = {}) {
     if (!this.filesMap.has(filePath)) return;
-    if (pushHistory && this.activeFilePath && this.activeFilePath !== filePath) {
-      this.historyStack.push(this.activeFilePath);
+    const targetLine = highlightLine || 1;
+    if (pushHistory && this.activeFilePath && (this.activeFilePath !== filePath || targetLine !== this.activeLine)) {
+      this.historyStack.push(this._getCurrentLocation());
+      if (this.historyStack.length > 60) this.historyStack.shift();
+      this.forwardStack = [];
     }
     this.activeFilePath = filePath;
+    this.activeLine = targetLine;
     this._expandAncestors(filePath);
-    this.els.backBtn.hidden = this.historyStack.length === 0;
+    this._syncNavButtons();
     this.els.activePath.textContent = filePath;
     this.els.copyPathBtn.hidden = false;
 
@@ -1674,6 +2155,7 @@ export class CodeExplorerController {
   }
 
   _scrollToCodeLine(lineNum) {
+    if (lineNum) this.activeLine = lineNum;
     this.els.codeBody.querySelectorAll('.dp-code-line.highlight').forEach((r) => r.classList.remove('highlight'));
     const target = this.els.codeBody.querySelector(`.dp-code-line[data-line="${lineNum}"]`);
     if (target) {
