@@ -1,0 +1,483 @@
+{
+  "$schema": "../schemas/architecture.schema.json",
+  "schemaVersion": "1.0",
+  "meta": {
+    "title": "Sample Commerce Platform Architecture",
+    "subtitle": "상단 탭으로 흐름 전환 · 박스 클릭 시 상세/흐름 보기 · 휠 확대/드래그/더블클릭 초기화",
+    "revision": "v1.0 · sample",
+    "badgeLabel": "Version",
+    "exportPrefix": "sample-commerce",
+    "locale": "ko",
+    "defaultFlowMode": "chain",
+    "pendingToggle": {
+      "enabled": true,
+      "showText": "예정: 표시",
+      "hideText": "예정: 숨김"
+    }
+  },
+  "owners": [
+    {
+      "id": "web",
+      "label": "Frontend (Web)",
+      "shortLabel": "Web",
+      "description": "React 웹 클라이언트 및 상태 관리",
+      "colors": {
+        "fill": "#2b1f36",
+        "stroke": "#a855f7",
+        "text": "#f5f3ff",
+        "borderLabel": "#d8b4fe",
+        "badgeText": "#ede9fe"
+      }
+    },
+    {
+      "id": "gateway",
+      "label": "Platform (Gateway)",
+      "shortLabel": "Gateway",
+      "description": "API 게이트웨이, 인증 및 라우팅",
+      "colors": {
+        "fill": "#1b263b",
+        "stroke": "#60a5fa",
+        "text": "#eff6ff",
+        "borderLabel": "#93c5fd",
+        "badgeText": "#dbeafe"
+      }
+    },
+    {
+      "id": "commerce",
+      "label": "Backend (Order · Pay)",
+      "shortLabel": "Backend",
+      "description": "주문, 결제, 재고 트랜잭션 처리",
+      "colors": {
+        "fill": "#142b25",
+        "stroke": "#10b981",
+        "text": "#ecfdf5",
+        "borderLabel": "#6ee7b7",
+        "badgeText": "#d1fae5"
+      }
+    },
+    {
+      "id": "data",
+      "label": "Infra (Event · DB)",
+      "shortLabel": "Infra",
+      "description": "메시지 브로커 및 영속 저장소",
+      "colors": {
+        "fill": "#2d2214",
+        "stroke": "#f59e0b",
+        "text": "#fffbeb",
+        "borderLabel": "#fcd34d",
+        "badgeText": "#fef3c7"
+      }
+    },
+    {
+      "id": "planned",
+      "label": "예정/미구현",
+      "shortLabel": "예정",
+      "description": "차기 마일스톤 구현 예정 모듈",
+      "isPending": true,
+      "colors": {
+        "fill": "#1a1c23",
+        "stroke": "#64748b",
+        "text": "#e2e8f0",
+        "borderLabel": "#cbd5e1",
+        "badgeText": "#d1d5db",
+        "dashed": true
+      }
+    }
+  ],
+  "syntax": {
+    "preset": "typescript",
+    "showLegend": true,
+    "legendLabels": {
+      "class": "서비스·컴포넌트",
+      "enum": "인터페이스·DTO",
+      "func": "메서드·훅",
+      "prop": "상태·이벤트",
+      "asset": "모듈·설정"
+    },
+    "rules": {
+      "func": { "prefixes": ["use", "handle", "create", "reserve", "capture", "publish"] },
+      "prop": { "suffixes": ["Event", "Topic", "Queue", "State"] }
+    }
+  },
+  "views": [
+    {
+      "id": "overview",
+      "tabLabel": "① 전체 시스템 개요",
+      "filename": "commerce-overview",
+      "mermaidCode": [
+        "flowchart LR",
+        "    subgraph SG_Edge[\"클라이언트 · 게이트웨이\"]",
+        "        WEB[\"Web Storefront<br/>React SPA<br/>장바구니 · 체크아웃<br/>실시간 주문 상태\"]:::web",
+        "        GW[\"API Gateway<br/>JWT 검증 · Rate Limit<br/>REST / WebSocket 라우팅\"]:::gateway",
+        "    end",
+        "",
+        "    subgraph SG_Core[\"코어 커머스 서비스\"]",
+        "        ORD[\"Order Service<br/>주문 생성 · 상태 머신<br/>Idempotency 보장\"]:::commerce",
+        "        INV[\"Inventory Service<br/>재고 예약 · 차감<br/>낙관적 락 제어\"]:::commerce",
+        "        PAY[\"Payment Adapter<br/>PG 승인 · 취소<br/>웹훅 서명 검증\"]:::commerce",
+        "    end",
+        "",
+        "    subgraph SG_Infra[\"이벤트 · 데이터 · 예정\"]",
+        "        BUS[\"Event Bus<br/>주문/결제 도메인 이벤트<br/>비동기 알림 팬아웃\"]:::data",
+        "        DB[\"PostgreSQL & Redis<br/>주문 원장 저장<br/>재고 캐시 · 분산 락\"]:::data",
+        "        REC[\"AI Recommender<br/>개인화 추천 피드<br/>구매 이력 벡터화\"]:::planned",
+        "    end",
+        "",
+        "    WEB <-->|\"HTTPS · SSE\"| GW",
+        "    GW -->|\"주문 요청\"| ORD",
+        "    ORD -->|\"재고 선점\"| INV",
+        "    ORD -->|\"결제 승인\"| PAY",
+        "    ORD -->|\"트랜잭션 기록\"| DB",
+        "    INV -->|\"분산 락\"| DB",
+        "    PAY -.->|\"웹훅 콜백\"| GW",
+        "    ORD -->|\"OrderCreatedEvent\"| BUS",
+        "    BUS -.->|\"상태 푸시\"| GW",
+        "    BUS -.->|\"학습 피드\"| REC"
+      ]
+    },
+    {
+      "id": "checkout",
+      "tabLabel": "② 주문 · 결제 파이프라인",
+      "filename": "commerce-checkout-flow",
+      "mermaidCode": [
+        "flowchart LR",
+        "    CART[\"Cart Checkout<br/>useCheckout 훅<br/>Idempotency-Key 생성\"]:::web",
+        "    ORD2[\"OrderService<br/>createOrder() 검증<br/>Pending 상태 저장\"]:::commerce",
+        "    INV2[\"InventoryService<br/>reserveStock()<br/>Redis TTL 홀드\"]:::commerce",
+        "    PAY2[\"PaymentAdapter<br/>capturePayment()<br/>외부 PG 연동\"]:::commerce",
+        "    DONE[\"OrderConfirmed<br/>OrderConfirmedEvent<br/>알림 · 영수증 발행\"]:::data",
+        "    FAIL[\"Compensation Flow<br/>releaseStock()<br/>주문 Cancelled 전환\"]:::planned",
+        "",
+        "    CART -->|\"POST /orders\"| ORD2",
+        "    ORD2 -->|\"재고 홀드\"| INV2",
+        "    INV2 -->|\"홀드 성공\"| PAY2",
+        "    PAY2 -->|\"승인 완료\"| DONE",
+        "    PAY2 -.->|\"승인 실패/타임아웃\"| FAIL"
+      ]
+    }
+  ],
+  "nodes": {
+    "WEB": {
+      "title": "Web Storefront",
+      "ownerIds": ["web"],
+      "meta": "apps/web",
+      "path": "apps/web/src/features/checkout/",
+      "summary": "사용자 장바구니, 결제 요청, SSE 기반 실시간 주문 상태 표시를 담당하는 React SPA입니다.",
+      "sections": [
+        {
+          "title": "주요 컴포넌트 · 훅",
+          "items": [
+            "`useCheckout` (중복 결제 방지 키 발급)",
+            "`OrderStatusBanner` · `CheckoutFormProps`"
+          ]
+        }
+      ],
+      "jumpView": {
+        "viewId": "checkout",
+        "label": "② 주문 · 결제 파이프라인 보기 →"
+      }
+    },
+    "GW": {
+      "title": "API Gateway",
+      "ownerIds": ["gateway"],
+      "meta": "services/gateway",
+      "path": "services/gateway/src/",
+      "summary": "JWT 인증, Rate Limit, 서비스 라우팅 및 Event Bus의 SSE 스트림 브릿지를 담당합니다.",
+      "sections": [
+        {
+          "title": "핵심 모듈",
+          "items": [
+            "`GatewayRouter` · `JwtAuthGuard`",
+            "`SseStreamBridge`"
+          ]
+        }
+      ]
+    },
+    "ORD": {
+      "title": "Order Service",
+      "ownerIds": ["commerce"],
+      "meta": "services/order",
+      "path": "services/order/src/order.service.ts",
+      "summary": "주문 생성, 상태 전이(Pending → Confirmed / Cancelled), Idempotency 보장을 책임집니다.",
+      "sections": [
+        {
+          "title": "클래스 · 인터페이스",
+          "items": [
+            "`OrderService` · `CreateOrderDto`",
+            "`OrderState`"
+          ]
+        },
+        {
+          "title": "주요 메서드 · 이벤트",
+          "items": [
+            "`createOrder` · `confirmOrder`",
+            "`OrderCreatedEvent` · `OrderConfirmedEvent`"
+          ]
+        }
+      ],
+      "jumpView": {
+        "viewId": "checkout",
+        "label": "② 주문 · 결제 파이프라인 보기 →"
+      }
+    },
+    "INV": {
+      "title": "Inventory Service",
+      "ownerIds": ["commerce"],
+      "meta": "services/inventory",
+      "path": "services/inventory/src/inventory.service.ts",
+      "summary": "결제 전 재고 임시 선점(TTL)과 확정 차감·보상 해제를 처리합니다.",
+      "sections": [
+        {
+          "title": "클래스 · 메서드",
+          "items": [
+            "`InventoryService`",
+            "`reserveStock` · `releaseStock`"
+          ]
+        }
+      ]
+    },
+    "PAY": {
+      "title": "Payment Adapter",
+      "ownerIds": ["commerce"],
+      "meta": "services/payment",
+      "path": "services/payment/src/payment.adapter.ts",
+      "summary": "외부 PG 승인 API 호출과 웹훅 HMAC 서명 검증을 추상화합니다.",
+      "sections": [
+        {
+          "title": "클래스 · 메서드",
+          "items": [
+            "`PaymentAdapter` · `IPaymentGateway`",
+            "`capturePayment`"
+          ]
+        }
+      ]
+    },
+    "BUS": {
+      "title": "Event Bus",
+      "ownerIds": ["data"],
+      "meta": "infra/events",
+      "path": "libs/messaging/src/event-bus.ts",
+      "summary": "주문·결제 도메인 이벤트를 토픽별로 비동기 팬아웃합니다.",
+      "sections": [
+        {
+          "title": "토픽 · 발행",
+          "items": [
+            "`publishEvent` · `OrderCreatedEvent`",
+            "`OrderConfirmedEvent`"
+          ]
+        }
+      ]
+    },
+    "DB": {
+      "title": "PostgreSQL & Redis",
+      "ownerIds": ["data"],
+      "meta": "infra/storage",
+      "path": "infra/terraform/storage.tf",
+      "summary": "주문 원장 영속 저장(PostgreSQL)과 재고 TTL 선점·분산 락(Redis)을 제공합니다.",
+      "sections": [
+        {
+          "title": "저장소 구성",
+          "items": [
+            "`orders` 원장 테이블 (PostgreSQL)",
+            "`stock:hold:{sku}` TTL 키 (Redis)"
+          ]
+        }
+      ]
+    },
+    "REC": {
+      "title": "AI Recommender (예정)",
+      "ownerIds": ["planned"],
+      "meta": "M2 예정",
+      "path": "services/recommender/",
+      "summary": "구매 완료 이벤트를 소비해 사용자별 개인화 상품 추천 피드를 생성할 예정입니다.",
+      "sections": [
+        {
+          "title": "예정 기능",
+          "items": [
+            "`OrderConfirmedEvent` 구독 및 임베딩 적재",
+            "실시간 추천 API 연동"
+          ]
+        }
+      ]
+    },
+    "CART": {
+      "extends": "WEB",
+      "title": "Cart Checkout (Web)"
+    },
+    "ORD2": {
+      "extends": "ORD"
+    },
+    "INV2": {
+      "extends": "INV"
+    },
+    "PAY2": {
+      "extends": "PAY"
+    },
+    "DONE": {
+      "title": "OrderConfirmed (완료)",
+      "ownerIds": ["data"],
+      "meta": "Event",
+      "path": "services/order/src/events/",
+      "summary": "결제 승인 완료 후 주문 상태를 확정하고 이벤트를 발행합니다.",
+      "sections": [
+        {
+          "title": "발행 이벤트",
+          "items": [
+            "`OrderConfirmedEvent` → `publishEvent`"
+          ]
+        }
+      ]
+    },
+    "FAIL": {
+      "title": "Compensation Flow (보상 예정)",
+      "ownerIds": ["planned"],
+      "meta": "Saga 보상",
+      "path": "services/order/src/saga/",
+      "summary": "결제 실패 또는 타임아웃 시 선점된 재고를 해제하고 주문을 취소 처리합니다.",
+      "sections": [
+        {
+          "title": "보상 동작",
+          "items": [
+            "`releaseStock` 호출로 Redis 홀드 즉시 반환",
+            "`OrderState`를 `Cancelled`로 전이"
+          ]
+        }
+      ]
+    }
+  },
+  "symbols": {
+    "useCheckout": {
+      "kind": "React Hook",
+      "ownerIds": ["web"],
+      "file": "apps/web/src/features/checkout/useCheckout.ts:14",
+      "sig": "export function useCheckout(cartId: string): { submit: () => Promise<OrderDto>; isPending: boolean }",
+      "how": [
+        "체크아웃 버튼 클릭 시 UUID 기반 Idempotency-Key를 생성해 중복 요청을 방지합니다.",
+        "요청 성공 후 SSE 스트림 구독을 시작해 실시간 상태를 표시합니다."
+      ],
+      "related": ["createOrder", "OrderService"]
+    },
+    "OrderService": {
+      "kind": "Service Class",
+      "ownerIds": ["commerce"],
+      "file": "services/order/src/order.service.ts:22",
+      "sig": "export class OrderService implements IOrderService",
+      "how": [
+        "주문 생명주기(Pending → Reserved → Confirmed / Cancelled)를 총괄합니다.",
+        "재고 서비스 선점 후 결제 어댑터를 호출하며, Outbox 패턴으로 이벤트를 발행합니다."
+      ],
+      "related": ["createOrder", "CreateOrderDto", "InventoryService", "PaymentAdapter", "OrderCreatedEvent"]
+    },
+    "CreateOrderDto": {
+      "kind": "Interface / DTO",
+      "ownerIds": ["commerce"],
+      "file": "services/order/src/dto/create-order.dto.ts:5",
+      "sig": "export interface CreateOrderDto { userId: string; items: OrderItemDto[]; idempotencyKey: string; }",
+      "how": [
+        "클라이언트 주문 생성 요청의 입력 스키마와 멱등성 키를 정의합니다."
+      ],
+      "related": ["createOrder", "OrderService"]
+    },
+    "createOrder": {
+      "kind": "Async Method",
+      "ownerIds": ["commerce"],
+      "file": "services/order/src/order.service.ts:48",
+      "sig": "async createOrder(dto: CreateOrderDto): Promise<OrderState>",
+      "how": [
+        "멱등성 키 중복 여부를 검사한 뒤 Pending 주문을 생성합니다.",
+        "reserveStock 호출로 재고를 선점하고 capturePayment로 결제를 진행합니다."
+      ],
+      "related": ["OrderService", "CreateOrderDto", "reserveStock", "capturePayment", "OrderCreatedEvent"]
+    },
+    "InventoryService": {
+      "kind": "Service Class",
+      "ownerIds": ["commerce"],
+      "file": "services/inventory/src/inventory.service.ts:18",
+      "sig": "export class InventoryService",
+      "how": [
+        "Redis 분산 락과 TTL 기반 임시 재고 선점을 조합해 과잉 판매를 막습니다."
+      ],
+      "related": ["reserveStock", "releaseStock", "OrderService"]
+    },
+    "reserveStock": {
+      "kind": "Async Method",
+      "ownerIds": ["commerce"],
+      "file": "services/inventory/src/inventory.service.ts:41",
+      "sig": "async reserveStock(orderId: string, items: OrderItemDto[], ttlSec = 300): Promise<boolean>",
+      "how": [
+        "요청 수량만큼 가용 재고를 300초 TTL로 임시 홀드합니다."
+      ],
+      "related": ["InventoryService", "releaseStock"]
+    },
+    "releaseStock": {
+      "kind": "Async Method",
+      "ownerIds": ["commerce"],
+      "file": "services/inventory/src/inventory.service.ts:69",
+      "sig": "async releaseStock(orderId: string): Promise<void>",
+      "how": [
+        "결제 실패 또는 주문 취소 시 선점된 재고 홀드를 즉시 해제합니다."
+      ],
+      "related": ["InventoryService", "reserveStock"]
+    },
+    "PaymentAdapter": {
+      "kind": "Service Class",
+      "ownerIds": ["commerce"],
+      "file": "services/payment/src/payment.adapter.ts:15",
+      "sig": "export class PaymentAdapter implements IPaymentGateway",
+      "how": [
+        "외부 결제 PG사 SDK 차이를 감싸고 표준 승인/취소 인터페이스를 제공합니다."
+      ],
+      "related": ["IPaymentGateway", "capturePayment"]
+    },
+    "IPaymentGateway": {
+      "kind": "Interface",
+      "ownerIds": ["commerce"],
+      "file": "services/payment/src/payment.interface.ts:3",
+      "sig": "export interface IPaymentGateway { capture(req: CaptureReq): Promise<CaptureRes>; }",
+      "how": [
+        "결제 공급자 교체가 가능하도록 추상화한 게이트웨이 포트입니다."
+      ],
+      "related": ["PaymentAdapter", "capturePayment"]
+    },
+    "capturePayment": {
+      "kind": "Async Method",
+      "ownerIds": ["commerce"],
+      "file": "services/payment/src/payment.adapter.ts:34",
+      "sig": "async capturePayment(orderId: string, amount: number): Promise<PaymentResult>",
+      "how": [
+        "PG 승인 API를 타임아웃과 함께 호출하고 실패 시 보상 플로우를 트리거합니다."
+      ],
+      "related": ["PaymentAdapter", "OrderConfirmedEvent", "releaseStock"]
+    },
+    "OrderCreatedEvent": {
+      "kind": "Domain Event",
+      "ownerIds": ["data"],
+      "file": "libs/messaging/src/events/order.events.ts:8",
+      "sig": "export interface OrderCreatedEvent { orderId: string; userId: string; occurredAt: string; }",
+      "how": [
+        "주문 생성 직후 Event Bus로 발행되어 알림 및 분석 파이프라인에 전달됩니다."
+      ],
+      "related": ["publishEvent", "OrderConfirmedEvent"]
+    },
+    "OrderConfirmedEvent": {
+      "kind": "Domain Event",
+      "ownerIds": ["data"],
+      "file": "libs/messaging/src/events/order.events.ts:16",
+      "sig": "export interface OrderConfirmedEvent { orderId: string; paidAmount: number; confirmedAt: string; }",
+      "how": [
+        "결제 승인까지 완료된 확정 주문 이벤트입니다."
+      ],
+      "related": ["publishEvent", "OrderCreatedEvent", "capturePayment"]
+    },
+    "publishEvent": {
+      "kind": "Function",
+      "ownerIds": ["data"],
+      "file": "libs/messaging/src/event-bus.ts:29",
+      "sig": "export async function publishEvent<T>(topic: string, payload: T): Promise<void>",
+      "how": [
+        "도메인 이벤트를 직렬화해 메시지 브로커 토픽으로 발행합니다."
+      ],
+      "related": ["OrderCreatedEvent", "OrderConfirmedEvent"]
+    }
+  }
+}

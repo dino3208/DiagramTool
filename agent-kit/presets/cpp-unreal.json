@@ -1,0 +1,17 @@
+{
+  "preset": "cpp-unreal",
+  "showLegend": true,
+  "legendLabels": {
+    "class": "클래스·구조체",
+    "enum": "인터페이스·Enum",
+    "func": "함수·RPC",
+    "prop": "변수·델리게이트",
+    "asset": "에셋·BP"
+  },
+  "rules": {
+    "class": { "patterns": ["^[AUFT][A-Z][A-Za-z0-9_]*$"] },
+    "enum": { "patterns": ["^[EI][A-Z][A-Za-z0-9_]*$"] },
+    "func": { "prefixes": ["Auth_", "Server_", "Client_", "Multicast_", "OnRep_", "Handle", "Apply"] },
+    "asset": { "prefixes": ["BP_", "WBP_", "DA_", "ABP_", "AM_", "MI_", "IA_", "IMC_", "PPM_", "MPC_"], "suffixes": [".h", ".cpp"] }
+  }
+}

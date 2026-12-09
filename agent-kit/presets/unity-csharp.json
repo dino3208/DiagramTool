@@ -1,0 +1,17 @@
+{
+  "preset": "csharp-unity",
+  "showLegend": true,
+  "legendLabels": {
+    "class": "클래스·컴포넌트",
+    "enum": "인터페이스·Enum",
+    "func": "메서드·코루틴",
+    "prop": "프로퍼티·이벤트",
+    "asset": "프리팹·SO"
+  },
+  "rules": {
+    "class": { "suffixes": ["Manager", "Controller", "System", "Component", "Behaviour", "Handler"] },
+    "enum": { "patterns": ["^I[A-Z][A-Za-z0-9_]*$", "^E[A-Z][A-Za-z0-9_]*$"], "suffixes": ["State", "Type", "Mode"] },
+    "func": { "prefixes": ["On", "Handle", "Cmd", "Rpc", "Try"], "patterns": ["Async$"] },
+    "asset": { "prefixes": ["SO_", "PF_", "UI_"], "suffixes": [".prefab", ".asset", ".cs"] }
+  }
+}

@@ -1,0 +1,420 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diagram-tool.local/schemas/architecture.schema.json",
+  "title": "Universal Architecture Diagram Schema",
+  "description": "범용 아키텍처 다이어그램 뷰어용 JSON 데이터 스키마 (v1.0)",
+  "type": "object",
+  "required": ["meta", "owners", "views", "nodes"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema 경로 (IDE 자동완성용)"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "enum": ["1.0"],
+      "default": "1.0",
+      "description": "스키마 버전"
+    },
+    "meta": {
+      "type": "object",
+      "required": ["title"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "상단 헤더 메인 제목"
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "제목 아래 보조 안내 문구"
+        },
+        "revision": {
+          "type": "string",
+          "description": "기준 리비전·날짜·브랜치 태그 (예: 2026-12-04 · v1.4 · main)"
+        },
+        "badgeLabel": {
+          "type": "string",
+          "default": "Ref",
+          "description": "상세 패널 메타 태그 접두 또는 기본 라벨"
+        },
+        "exportPrefix": {
+          "type": "string",
+          "default": "architecture",
+          "description": "PNG/SVG 내보내기 기본 파일명 접두사"
+        },
+        "locale": {
+          "type": "string",
+          "enum": ["ko", "en"],
+          "default": "ko",
+          "description": "뷰어 기본 UI 언어"
+        },
+        "defaultFlowMode": {
+          "type": "string",
+          "enum": ["chain", "direct"],
+          "default": "chain",
+          "description": "노드 클릭 시 기본 흐름 추적 범위 (chain: 이어지는 체인, direct: 직접 연결만)"
+        },
+        "pendingToggle": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": true },
+            "showText": { "type": "string" },
+            "hideText": { "type": "string" }
+          }
+        },
+        "theme": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "선택적 배경/테두리 색상 오버라이드",
+          "properties": {
+            "canvasBg": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+            "clusterBg": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+            "panelBg": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }
+          }
+        }
+      }
+    },
+    "owners": {
+      "type": "array",
+      "minItems": 1,
+      "description": "담당자·도메인 그룹 및 색상 정의 목록",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "colors"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+            "description": "Mermaid classDef 및 필터 키로 사용되는 고유 식별자"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "상단 범례 칩 및 상세 패널 배지에 표시되는 이름"
+          },
+          "shortLabel": {
+            "type": "string",
+            "description": "노드 하단 테두리에 표시할 짧은 이름 (미지정 시 label 사용)"
+          },
+          "description": {
+            "type": "string",
+            "description": "범례 칩 hover 툴팁 설명"
+          },
+          "isPending": {
+            "type": "boolean",
+            "default": false,
+            "description": "true이면 예정/미구현 토글 숨김 대상 및 점선 테두리 처리"
+          },
+          "colors": {
+            "type": "object",
+            "required": ["fill", "stroke", "text"],
+            "additionalProperties": false,
+            "properties": {
+              "fill": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "stroke": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "text": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "borderLabel": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "badgeText": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "dashed": { "type": "boolean", "default": false }
+            }
+          }
+        }
+      }
+    },
+    "syntax": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Visual Studio Dark+ 구문 강조 프리셋 및 접두사·패턴 설정",
+      "properties": {
+        "preset": {
+          "type": "string",
+          "enum": ["cpp-unreal", "csharp-unity", "typescript", "python", "go", "rust", "generic"],
+          "default": "generic",
+          "description": "언어/엔진별 기본 구문 강조 프리셋"
+        },
+        "showLegend": {
+          "type": "boolean",
+          "default": true,
+          "description": "상세 패널 상단 구문 강조 범례 바 표시 여부"
+        },
+        "legendLabels": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "class": { "type": "string" },
+            "enum": { "type": "string" },
+            "func": { "type": "string" },
+            "prop": { "type": "string" },
+            "asset": { "type": "string" }
+          }
+        },
+        "rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "프리셋 위에 추가·병합되는 토큰 분류 규칙",
+          "properties": {
+            "class": { "$ref": "#/$defs/tokenRule" },
+            "enum": { "$ref": "#/$defs/tokenRule" },
+            "func": { "$ref": "#/$defs/tokenRule" },
+            "prop": { "$ref": "#/$defs/tokenRule" },
+            "asset": { "$ref": "#/$defs/tokenRule" },
+            "macro": { "$ref": "#/$defs/tokenRule" },
+            "kw": { "$ref": "#/$defs/tokenRule" },
+            "num": { "$ref": "#/$defs/tokenRule" }
+          }
+        }
+      }
+    },
+    "views": {
+      "type": "array",
+      "minItems": 1,
+      "description": "상단 탭으로 전환되는 다이어그램 뷰 목록",
+      "items": {
+        "type": "object",
+        "required": ["id", "tabLabel", "mermaidCode"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "뷰 고유 키"
+          },
+          "tabLabel": {
+            "type": "string",
+            "minLength": 1,
+            "description": "탭 버튼에 표시되는 이름"
+          },
+          "filename": {
+            "type": "string",
+            "description": "SVG/PNG 저장 시 파일명 (확장자 제외)"
+          },
+          "autoInjectClassDefs": {
+            "type": "boolean",
+            "default": true,
+            "description": "owners 정의로부터 Mermaid classDef를 자동 주입할지 여부"
+          },
+          "mermaidCode": {
+            "oneOf": [
+              { "type": "string", "minLength": 1 },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string" }
+              }
+            ],
+            "description": "Mermaid v11 flowchart 코드 (문자열 또는 줄 배열)"
+          }
+        }
+      }
+    },
+    "nodes": {
+      "type": "object",
+      "description": "Mermaid 노드 ID를 키로 하는 상세 정보 사전",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "extends": {
+            "type": "string",
+            "description": "상속할 다른 노드 ID (다른 뷰에서 같은 컴포넌트를 참조할 때 사용)"
+          },
+          "title": {
+            "type": "string",
+            "description": "상세 패널 헤더 제목"
+          },
+          "ownerIds": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string" },
+            "description": "owners[].id 목록 (첫 번째 항목이 대표 색상/배지)"
+          },
+          "borderOwnerLabel": {
+            "type": "string",
+            "description": "노드 박스 하단 테두리에 표시할 텍스트 오버라이드"
+          },
+          "isPending": {
+            "type": "boolean",
+            "description": "노드 단위 예정/미구현 여부 오버라이드"
+          },
+          "meta": {
+            "type": "string",
+            "description": "상세 패널 상단 리비전/버전/태그 (예: CL 42, PR #18)"
+          },
+          "path": {
+            "type": "string",
+            "description": "관련 소스·디렉터리 경로"
+          },
+          "summary": {
+            "type": "string",
+            "description": "핵심 역할 1~2문장 요약"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["title", "items"],
+              "additionalProperties": false,
+              "properties": {
+                "title": { "type": "string" },
+                "items": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                }
+              }
+            }
+          },
+          "jumpView": {
+            "type": "object",
+            "required": ["viewId", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "viewId": { "type": "string" },
+              "label": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "symbols": {
+      "type": "object",
+      "description": "코드 심볼 클릭 시 드릴다운 패널에 표시할 상세 정보 사전",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["kind"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "심볼 종류 표시 (예: Class, Component, Server Function, Interface, Struct, Asset)"
+          },
+          "tokenType": {
+            "type": "string",
+            "enum": ["class", "enum", "func", "prop", "asset", "macro", "kw", "num"],
+            "description": "구문 강조 색상 강제 지정 (생략 시 kind 및 syntax.rules로 추론)"
+          },
+          "ownerIds": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "담당자 ID 목록"
+          },
+          "ownerLabel": {
+            "type": "string",
+            "description": "담당자 표시 텍스트 직접 지정"
+          },
+          "file": {
+            "type": "string",
+            "description": "정의 파일 경로 및 줄 번호"
+          },
+          "sig": {
+            "type": "string",
+            "description": "시그니처 또는 핵심 선언문"
+          },
+          "how": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "동작 원리 및 역할 설명 목록"
+          },
+          "related": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "연관 심볼 키 목록"
+          },
+          "snippet": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "원본 소스 코드 발췌 정보 (로컬 스캔 후 자동 주입)",
+            "properties": {
+              "file": { "type": "string" },
+              "startLine": { "type": "integer", "minimum": 1 },
+              "endLine": { "type": "integer", "minimum": 1 },
+              "highlightLine": { "type": "integer", "minimum": 1 },
+              "code": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "codeIndex": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "코드 구조 탐색기용 파일별 의존성·심볼 인덱스 (로컬 정적 분석으로 자동 생성, AI 토큰 소모 없음)",
+      "properties": {
+        "files": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "imports": { "type": "array", "items": { "type": "string" } },
+              "importedBy": { "type": "array", "items": { "type": "string" } },
+              "code": { "type": "string", "description": "원본 소스 코드 전체 텍스트 (로컬 폴더 연결 시 저장, 단일 HTML/JSON 재오픈 시 전체 코드 표시용)" },
+              "symbols": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": { "type": "string" },
+                    "kind": { "type": "string" },
+                    "line": { "type": "integer" },
+                    "sig": { "type": "string" },
+                    "calls": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          { "type": "string" },
+                          {
+                            "type": "object",
+                            "required": ["name"],
+                            "additionalProperties": false,
+                            "properties": {
+                              "name": { "type": "string" },
+                              "label": { "type": "string" }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "tokenRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "prefixes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "접두사 매칭 목록 (예: [\"Auth_\", \"Server_\"])"
+        },
+        "suffixes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "접미사 매칭 목록 (예: [\"Service\", \"Controller\"])"
+        },
+        "patterns": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "정규식 문자열 목록"
+        },
+        "exact": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "정확히 일치하는 키워드·식별자 목록"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "preset": "python",
+  "showLegend": true,
+  "legendLabels": {
+    "class": "클래스·모델",
+    "enum": "프로토콜·Enum",
+    "func": "함수·엔드포인트",
+    "prop": "필드·설정",
+    "asset": "모듈·파일"
+  },
+  "rules": {
+    "class": { "suffixes": ["Service", "Repository", "Router", "Schema", "Model", "Pipeline", "Worker", "Agent"] },
+    "enum": { "suffixes": ["Enum", "Protocol", "Type", "Status"] },
+    "func": { "prefixes": ["get_", "create_", "update_", "delete_", "handle_", "run_", "build_", "validate_"] },
+    "asset": { "suffixes": [".py", ".toml", ".yaml", ".json"] }
+  }
+}

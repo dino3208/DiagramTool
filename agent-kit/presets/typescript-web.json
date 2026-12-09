@@ -1,0 +1,17 @@
+{
+  "preset": "typescript",
+  "showLegend": true,
+  "legendLabels": {
+    "class": "클래스·서비스",
+    "enum": "타입·인터페이스",
+    "func": "함수·훅·핸들러",
+    "prop": "상태·필드·토큰",
+    "asset": "설정·모듈·라우트"
+  },
+  "rules": {
+    "class": { "suffixes": ["Service", "Controller", "Repository", "Provider", "Store", "Client", "Manager"] },
+    "enum": { "prefixes": ["I"], "suffixes": ["Props", "Dto", "Schema", "Config", "Type", "Enum", "Interface"] },
+    "func": { "prefixes": ["use", "handle", "fetch", "create", "update", "delete", "parse", "validate", "on"] },
+    "asset": { "suffixes": [".ts", ".tsx", ".json", ".yaml", ".sql"] }
+  }
+}

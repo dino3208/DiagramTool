@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Architecture Diagram Viewer</title>
+  <script src="https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"></script>
+  <link rel="stylesheet" href="./css/viewer.css" />
+  <link rel="stylesheet" href="./css/studio.css" />
+  <style id="dynamicOwnerStyles"></style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="title-wrap">
+        <div class="title" id="appTitle">Architecture Diagram Viewer</div>
+        <div class="subtitle" id="appSubtitle">데이터를 불러오는 중입니다...</div>
+      </div>
+      <div class="mode-switch" id="workspaceModeSwitch" role="tablist" aria-label="뷰어 대분류 모드">
+        <button type="button" class="mode-btn active" data-mode="diagram" role="tab" aria-selected="true">아키텍처 다이어그램</button>
+        <button type="button" class="mode-btn" data-mode="code" role="tab" aria-selected="false">코드 구조 탐색기</button>
+      </div>
+    </div>
+    <div class="legend" id="legendBar"></div>
+  </div>
+
+  <div class="subbar">
+    <div class="tabs" id="tabBar"></div>
+    <div class="actions">
+      <!-- STUDIO:START -->
+      <button type="button" class="action-btn studio-accent" id="btnOpenGenerator">새 다이어그램</button>
+      <div class="studio-folder-chip-wrap" id="folderStatusWrap">
+        <button type="button" class="action-btn studio-folder-chip unlinked" id="btnFolderStatusChip" title="로컬 프로젝트 폴더 연결 및 변경분 확인">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+          <span id="folderChipLabel">폴더 미연결</span>
+        </button>
+        <div class="studio-folder-popover" id="folderStatusPopover" hidden>
+          <div class="studio-fp-head">
+            <span class="studio-fp-title" id="fpTitle">로컬 폴더 상태</span>
+            <button type="button" class="studio-banner-close" id="btnCloseFp" title="닫기">×</button>
+          </div>
+          <div class="studio-fp-desc" id="fpDesc"></div>
+          <div class="studio-fp-diff-list" id="fpDiffList" hidden></div>
+          <div class="studio-fp-actions" id="fpActions"></div>
+        </div>
+      </div>
+      <button type="button" class="action-btn" id="btnOpenUrl" title="GitHub 저장소(owner/repo) 또는 Raw JSON URL 불러오기">GitHub / URL</button>
+      <button type="button" class="action-btn studio-export-highlight" id="btnExportHtml" title="현재 다이어그램과 코드 탐색기를 서버 없이 열 수 있는 단일 HTML 파일로 저장합니다.">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>HTML 내보내기</span>
+      </button>
+      <!-- STUDIO:END -->
+      <div class="export-dropdown" id="exportMenuWrap">
+        <button type="button" class="action-btn" id="btnExportMenu" aria-haspopup="menu" aria-expanded="false" title="PNG · SVG · Mermaid 코드 내보내기">내보내기 ▾</button>
+        <div class="export-menu" id="exportMenu" role="menu" hidden>
+          <button type="button" class="export-menu-item" id="btnPng" role="menuitem">PNG 이미지 저장</button>
+          <button type="button" class="export-menu-item" id="btnSvg" role="menuitem">SVG 벡터 저장</button>
+          <button type="button" class="export-menu-item" id="btnCopy" role="menuitem">Mermaid 코드 복사</button>
+        </div>
+      </div>
+      <button type="button" class="action-btn" id="btnSaveJson" title="현재 다이어그램·코드 인덱스가 포함된 JSON 파일 저장">JSON 저장</button>
+      <button type="button" class="action-btn" id="btnLoadJson" title="로컬 architecture.json 파일 열기">JSON 열기</button>
+      <button type="button" class="action-btn" id="btnResetSample" hidden title="저장된 브라우저 세션을 비우고 기본 샘플 프로젝트로 돌아갑니다.">샘플 초기화</button>
+      <input type="file" id="jsonFileInput" accept=".json,application/json" hidden />
+      <span id="status"></span>
+    </div>
+  </div>
+
+  <!-- STUDIO:START -->
+  <div class="studio-sample-banner" id="sampleWelcomeBanner" hidden>
+    <div class="studio-sample-banner-text">
+      <span>샘플 프로젝트를 보고 있습니다. 로컬 폴더나 GitHub 저장소를 연결해 바로 분석할 수 있습니다.</span>
+    </div>
+    <div class="studio-sample-banner-actions">
+      <button type="button" class="action-btn studio-accent" id="btnBannerStart">내 프로젝트 시작</button>
+      <button type="button" class="action-btn" id="btnBannerGithub">GitHub 열기</button>
+      <button type="button" class="studio-banner-close" id="btnBannerDismiss" title="안내 닫기">×</button>
+    </div>
+  </div>
+  <div class="studio-post-update-bar" id="postUpdateBar" hidden>
+    <div class="studio-post-update-text" id="postUpdateText"></div>
+    <div class="studio-post-update-actions">
+      <button type="button" class="action-btn primary" id="btnPostSaveJson" title="프로젝트 내 docs/architecture.json 등에 덮어쓰거나 새 파일로 저장합니다.">JSON 저장</button>
+      <button type="button" class="action-btn studio-export-highlight" id="btnPostExportHtml">HTML 내보내기</button>
+      <button type="button" class="studio-banner-close" id="btnPostUpdateDismiss" title="닫기">×</button>
+    </div>
+  </div>
+  <!-- STUDIO:END -->
+
+  <div class="workspace" id="diagramWorkspace">
+    <div class="viewer-wrap" id="viewerWrap">
+      <div id="viewer"></div>
+      <div class="hint-pill" id="hintPill">박스를 누르면 상세·흐름이 켜지고 여러 개 합쳐 볼 수 있습니다 (다시 누르면 해당 박스만 해제)</div>
+      <div class="canvas-controls" id="canvasControls" aria-label="다이어그램 보기 옵션">
+        <button type="button" class="canvas-ctrl-btn" id="btnHidePending" title="예정(미구현) 노드 표시/숨김 전환">예정: 표시</button>
+        <button type="button" class="canvas-ctrl-btn" id="btnFlowMode" title="노드 클릭 시 연결 흐름 표시 방식 전환">흐름: 이어지는 체인</button>
+      </div>
+      <div class="zoom-controls">
+        <button type="button" class="zoom-btn" id="btnZoomIn">+</button>
+        <button type="button" class="zoom-btn" id="btnZoomOut">-</button>
+        <button type="button" class="zoom-btn" id="btnZoomReset">초기화</button>
+      </div>
+      <div class="loader-overlay" id="loaderOverlay" hidden>
+        <div class="loader-card">
+          <div class="loader-title" id="loaderTitle">아키텍처 JSON 불러오기</div>
+          <div class="loader-desc" id="loaderDesc">
+            <code>architecture.json</code> 파일을 이 창에 드래그 앤 드롭하거나 아래 버튼으로 선택하세요.
+          </div>
+          <div class="loader-actions">
+            <button type="button" class="action-btn primary" id="btnOverlayPick">JSON 파일 선택</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="split-handle detail-splitter" id="detailSplitter" title="좌우로 드래그하여 패널 너비 조절 (더블클릭 초기화)"></div>
+
+    <aside id="detailPanel" aria-label="노드 상세 정보">
+      <div class="dp-header">
+        <div class="dp-header-main">
+          <div class="dp-badges">
+            <span class="dp-badge" id="dpOwner">담당</span>
+            <span class="dp-cl" id="dpCl"></span>
+          </div>
+          <div class="dp-title" id="dpTitle">노드 제목</div>
+          <div class="dp-path" id="dpPath"></div>
+        </div>
+        <button type="button" class="dp-close" id="btnCloseDetail" title="닫기 (Esc)">×</button>
+      </div>
+      <div class="dp-vs-legend" id="dpVsLegend"></div>
+      <div class="dp-body" id="dpBody"></div>
+    </aside>
+  </div>
+
+  <div class="code-workspace" id="codeExplorerWorkspace" hidden></div>
+
+  <script>
+    // file:// 환경에서 ES module 로드가 차단될 경우 안내
+    setTimeout(function () {
+      if (window.__ARCH_VIEWER_BOOTED__) return;
+      var sub = document.getElementById('appSubtitle');
+      var overlay = document.getElementById('loaderOverlay');
+      var title = document.getElementById('loaderTitle');
+      var desc = document.getElementById('loaderDesc');
+      if (location.protocol === 'file:') {
+        if (sub) sub.textContent = 'file:// 직접 실행 시 브라우저 보안 정책으로 모듈 스크립트가 차단될 수 있습니다.';
+        if (overlay && title && desc) {
+          title.textContent = '로컬 서버 또는 단일 HTML 번들을 사용하세요';
+          desc.innerHTML = '분리형 뷰어(<code>index.html</code> + <code>js/*.js</code>)는 로컬 웹서버(예: <code>python -m http.server 8080</code> 또는 <code>npx serve</code>)에서 실행하거나, <code>node tools/bundle-html.mjs &lt;json&gt;</code>으로 단일 HTML을 생성해 열어주세요.';
+          var pickBtn = document.getElementById('btnOverlayPick');
+          if (pickBtn) pickBtn.style.display = 'none';
+          overlay.hidden = false;
+        }
+      }
+    }, 900);
+  </script>
+  <script type="module" src="./js/main.js"></script>
+  <!-- STUDIO:START -->
+  <div class="studio-backdrop" id="generateModal" hidden role="dialog" aria-modal="true" aria-labelledby="studioModalTitle">
+    <div class="studio-modal">
+      <div class="studio-modal-header">
+        <div>
+          <div class="studio-modal-title" id="studioModalTitle">새 아키텍처 다이어그램 만들기</div>
+          <div class="studio-modal-sub">원하는 방식을 고르고 프로젝트 폴더만 선택하면 바로 만들어집니다.</div>
+        </div>
+        <button type="button" class="dp-close" id="btnCloseStudio" title="닫기">×</button>
+      </div>
+
+      <div class="studio-modal-body">
+        <section class="studio-mode-bar" id="studioGenModeBar">
+          <button type="button" class="studio-gen-tab active" data-genmode="new">새로 생성 (전체)</button>
+          <button type="button" class="studio-gen-tab" data-genmode="update">기존 JSON 부분 갱신 (토큰 절약)</button>
+        </section>
+
+        <section class="studio-update-box" id="updateBaseBox" hidden>
+          <div class="studio-update-row">
+            <div class="studio-update-info">
+              <span class="studio-or-badge connected" id="updateBaseBadge">기준 JSON</span>
+              <span class="studio-folder-status" id="updateBaseStatus">현재 열린 다이어그램 사용</span>
+            </div>
+            <button type="button" class="action-btn" id="btnPickBaseJson">다른 기준 JSON 선택</button>
+            <input type="file" id="baseJsonInput" accept=".json,application/json" hidden />
+          </div>
+          <div class="studio-update-diff" id="updateDiffSummary">
+            아래에서 프로젝트 폴더를 선택하면 기존 JSON 대비 <b>추가·수정·삭제된 파일만</b> 자동 비교합니다.
+          </div>
+        </section>
+
+        <section class="studio-step">
+          <div class="studio-step-title">1. 생성 방식 선택</div>
+          <div class="studio-method-cards" id="methodCardGroup" role="radiogroup" aria-label="다이어그램 생성 방식">
+            <button type="button" class="studio-method-card active" data-method="static" aria-pressed="true">
+              <div class="studio-method-top">
+                <span class="studio-method-name">로컬 즉시 분석</span>
+                <span class="studio-method-badge easy" data-rec-badge="static">무료 · 로컬</span>
+              </div>
+              <div class="studio-method-desc">API 키 없이 폴더 선택만으로 정적 분석 후 바로 렌더링합니다.</div>
+            </button>
+            <button type="button" class="studio-method-card" data-method="manual" aria-pressed="false">
+              <div class="studio-method-top">
+                <span class="studio-method-name">구독 AI 연동</span>
+                <span class="studio-method-badge free" data-rec-badge="manual">구독 계정</span>
+              </div>
+              <div class="studio-method-desc">코딩 에이전트 스킬(SKILL.md) 또는 웹 채팅 프롬프트를 사용합니다.</div>
+            </button>
+            <button type="button" class="studio-method-card" data-method="api" aria-pressed="false">
+              <div class="studio-method-top">
+                <span class="studio-method-name">API 키 자동 생성</span>
+                <span class="studio-method-badge api" data-rec-badge="api">BYOK</span>
+              </div>
+              <div class="studio-method-desc">OpenAI · Anthropic · Gemini · OpenRouter 키로 자동 생성합니다.</div>
+            </button>
+          </div>
+        </section>
+
+        <section class="studio-static-box" id="noAiNote">
+          <div class="studio-static-row">
+            <div>
+              <div class="studio-static-title">로컬 정적 분석 (외부 전송 없음)</div>
+              <div class="studio-static-desc">프로젝트 폴더를 선택하면 브라우저 내부에서 파일·심볼·import 구조를 즉시 분석합니다.</div>
+            </div>
+            <button type="button" class="action-btn primary" id="btnInstantStaticRun">폴더 선택 후 바로 생성</button>
+          </div>
+        </section>
+
+        <section class="studio-source-bar" id="quickSourceBar" hidden>
+          <div class="studio-source-head">
+            <span class="studio-step-title">2. 프로젝트 폴더 선택 <span class="studio-key-note">(읽기 전용)</span></span>
+          </div>
+          <div class="studio-source-actions">
+            <button type="button" class="action-btn primary" id="btnPickFolder">로컬 폴더 선택</button>
+            <input type="file" id="dirPickerFallback" webkitdirectory multiple hidden />
+            <span class="studio-folder-status" id="folderScanStatus">선택된 폴더 없음</span>
+          </div>
+          <div class="studio-detect-summary" id="sourceDetectSummary" hidden></div>
+          <div class="studio-scan-meta" id="folderScanMeta" hidden></div>
+
+          <div class="studio-detected-docs" id="detectedDocsBox" hidden>
+            <div class="studio-detected-head">
+              <span class="studio-detected-title" id="detectedDocsTitle">폴더 내 참고 문서를 발견했습니다. 생성 컨텍스트에 포함할까요?</span>
+              <div class="studio-detected-actions">
+                <button type="button" class="studio-mini-btn" id="btnSelectAllDetected">모두 선택</button>
+                <button type="button" class="studio-mini-btn" id="btnClearAllDetected">모두 해제</button>
+              </div>
+            </div>
+            <div class="studio-detected-list" id="detectedDocsList"></div>
+          </div>
+        </section>
+
+        <section class="studio-manual-box" id="manualPromptBox" hidden>
+          <div class="studio-step-title">사용 환경 선택</div>
+          <div class="studio-manual-subtabs" id="manualSubTabBar" role="tablist" aria-label="구독 AI 사용 환경">
+            <button type="button" class="studio-subtab-btn active" data-manualtab="agent" role="tab" aria-selected="true">코딩 에이전트 (Antigravity · Claude Code · Cursor)</button>
+            <button type="button" class="studio-subtab-btn" data-manualtab="web" role="tab" aria-selected="false">웹 채팅 (ChatGPT · Claude · Gemini)</button>
+          </div>
+
+          <div class="studio-manual-subpane" id="manualPaneAgent">
+            <div class="studio-skill-share-card" id="skillShareCard">
+              <div class="studio-skill-share-head">
+                <div>
+                  <div class="studio-skill-share-title">에이전트 스킬 설치 또는 1회용 지시서 복사</div>
+                  <div class="studio-skill-share-sub">스킬을 프로젝트에 두면 에이전트가 직접 <code>architecture.json</code>을 생성합니다.</div>
+                </div>
+              </div>
+              <div class="studio-skill-share-actions">
+                <button type="button" class="action-btn studio-accent" id="btnCopySkillMd">SKILL.md 복사</button>
+                <button type="button" class="action-btn" id="btnDownloadSkillMd">SKILL.md 다운로드</button>
+                <button type="button" class="action-btn" id="btnDownloadSchemaSummary">schema-summary.md 다운로드</button>
+                <button type="button" class="action-btn primary" id="btnCopyDesktopPrompt" title="스킬 설치 없이 1회성으로 데스크탑 에이전트에 붙여넣을 지시서 복사">1회용 지시서 복사</button>
+              </div>
+              <div class="studio-skill-share-guide">
+                <div><b>설치 경로:</b> <code>.agents/skills/diagramtool/SKILL.md</code> (Claude Code: <code>.claude/skills/diagramtool/SKILL.md</code>) · <code>references/schema-summary.md</code></div>
+                <div><b>호출 예시:</b> 에이전트에 <i>"/diagramtool로 분석해서 웹으로 열어줘"</i> 요청 → JSON 생성 후 Vercel 웹 뷰어로 자동 오픈 및 세션 저장</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="studio-manual-subpane" id="manualPaneWeb" hidden>
+            <div class="studio-manual-steps">
+              <div class="studio-manual-step-item">
+                <span class="studio-step-num">1</span>
+                <span><b>웹 채팅용 프롬프트 복사</b>를 눌러 프로젝트 요약 프롬프트를 복사합니다.</span>
+              </div>
+              <div class="studio-manual-step-item">
+                <span class="studio-step-num">2</span>
+                <span>웹 AI 채팅에서 생성된 JSON을 아래 칸에 붙여넣고 반영합니다.</span>
+              </div>
+            </div>
+            <div class="studio-manual-actions">
+              <button type="button" class="action-btn primary" id="btnCopyManualPrompt" title="ChatGPT · Claude · Gemini 웹 채팅용 프롬프트 복사 (폴더 미선택 시 선택창 열림)">웹 채팅용 프롬프트 복사</button>
+              <button type="button" class="action-btn" id="btnCopyRepairPrompt" hidden>오류 보정 프롬프트 복사</button>
+            </div>
+            <textarea class="studio-manual-textarea" id="manualJsonInput" rows="5" spellcheck="false" placeholder='AI가 생성한 JSON ({"schemaVersion":"1.0", ...})을 붙여넣으세요...'></textarea>
+          </div>
+        </section>
+
+        <section class="studio-step studio-api-panel" id="apiMethodPanel" hidden>
+          <div class="studio-saved-preset" id="savedApiSummaryCard" hidden>
+            <div class="studio-saved-preset-info">
+              <span class="studio-or-badge connected">이전 설정</span>
+              <span class="studio-saved-preset-text" id="savedApiSummaryText"></span>
+            </div>
+            <button type="button" class="action-btn" id="btnToggleApiSettings">설정 변경</button>
+          </div>
+
+          <div class="studio-api-full-wrap" id="apiFullSettingsWrap">
+            <div class="studio-step-title">API 모델 및 키 설정</div>
+            <div class="studio-quick-connect" id="quickConnectBar">
+              <span class="studio-quick-label">무료 티어:</span>
+              <button type="button" class="studio-quick-pill" data-quick="openrouter:free">OpenRouter 무료</button>
+              <button type="button" class="studio-quick-pill" data-quick="gemini:gemini-3.5-flash-lite-free">Gemini 무료</button>
+              <button type="button" class="studio-quick-pill" data-quick="groq:qwen3.8-27b">Groq 무료</button>
+            </div>
+            <div class="studio-model-list" id="modelTierList"></div>
+
+            <div class="studio-custom-box" id="customEndpointBox" hidden>
+              <div class="studio-field">
+                <label for="customModelInput">모델 ID</label>
+                <input type="text" id="customModelInput" placeholder="예: qwen2.5-coder:32b 또는 deepseek-chat" />
+              </div>
+              <div class="studio-field">
+                <label for="customUrlInput">OpenAI 호환 엔드포인트 URL</label>
+                <input type="url" id="customUrlInput" placeholder="https://api.example.com/v1 또는 http://localhost:11434/v1" />
+              </div>
+            </div>
+
+            <div class="studio-openrouter-box" id="openRouterConnectBox" hidden>
+              <div class="studio-or-row">
+                <div class="studio-or-info">
+                  <span class="studio-or-badge" id="orStatusBadge">미연결</span>
+                  <span class="studio-or-desc" id="orStatusDesc">OpenRouter 계정으로 원클릭 로그인하면 키 복붙 없이 자동 연결됩니다.</span>
+                </div>
+                <div class="studio-or-actions">
+                  <button type="button" class="action-btn studio-accent" id="btnConnectOpenRouter">OpenRouter 원클릭 연결</button>
+                  <button type="button" class="action-btn" id="btnDisconnectOpenRouter" hidden>연결 해제</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="studio-reasoning-note" id="reasoningNote" hidden>
+              고성능 추론 모델은 자체 추론(Thinking) 시간 때문에 응답까지 1~3분 이상 소요될 수 있습니다. 빠른 생성이 필요하면 가성비·고속 모델을 선택하세요.
+            </div>
+
+            <div class="studio-free-guide" id="freeKeyGuide" hidden>
+              무료 API 키 발급:
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio (Gemini 무료)</a>
+              ·
+              <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Groq Console (무료)</a>
+            </div>
+
+            <div class="studio-key-box" id="apiKeyBox">
+              <div class="studio-field">
+                <label for="apiKeyInput">API Key <span class="studio-key-note">(서버 저장 안 함 · 브라우저에만 보관)</span></label>
+                <div class="studio-key-row">
+                  <input type="password" id="apiKeyInput" placeholder="선택한 제공자의 API 키 입력" autocomplete="off" />
+                  <button type="button" class="action-btn" id="btnClearApiKey">키 삭제</button>
+                </div>
+              </div>
+              <details class="studio-key-guide" id="apiKeyGuideDetails">
+                <summary class="studio-key-guide-summary">고급 키 설정 (모델 ID 수정 · 키 저장 방식 · 발급 안내)</summary>
+                <div class="studio-api-advanced">
+                  <div class="studio-field" id="modelOverrideField">
+                    <label for="modelIdOverrideInput">호출 모델 ID <span class="studio-key-note">(필요 시 직접 수정 가능)</span></label>
+                    <input type="text" id="modelIdOverrideInput" placeholder="예: gemini-3.5-flash-lite" autocomplete="off" />
+                  </div>
+                  <div class="studio-storage-toggle">
+                    <label><input type="radio" name="keyStorageMode" value="session" checked /> sessionStorage (탭 닫으면 자동 삭제 · 권장)</label>
+                    <label><input type="radio" name="keyStorageMode" value="local" /> localStorage (브라우저에 유지)</label>
+                  </div>
+                  <div class="studio-key-guide-body" id="apiKeyGuideBody"></div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </section>
+
+        <details class="studio-optional-accordion" id="optionalSettingsAccordion">
+          <summary class="studio-optional-summary">고급 설정 <span class="studio-key-note">(참고 문서 첨부 · 제목 · 강조 힌트)</span></summary>
+          <div class="studio-optional-body">
+            <div class="studio-docs-wrap">
+              <div class="studio-step-sub">참고 문서 · 기획안 첨부 (`.md`, `.txt`, `.json` 등 · 문서만으로도 AI 생성 가능)</div>
+              <div class="studio-folder-row">
+                <button type="button" class="action-btn" id="btnPickDocs">기획안 · 참고 문서 추가</button>
+                <button type="button" class="action-btn" id="btnClearDocs" hidden>문서 비우기</button>
+                <input type="file" id="docFileInput" multiple accept=".md,.markdown,.txt,.json,.yaml,.yml,.csv,.xml,.html,.rst,.adoc" hidden />
+                <span class="studio-folder-status" id="docsScanStatus">첨부된 문서 없음</span>
+              </div>
+              <div class="studio-doc-chips" id="docChipsList"></div>
+            </div>
+            <div class="studio-optional-grid">
+              <div class="studio-field">
+                <label for="projectTitleInput">다이어그램 제목 (선택)</label>
+                <input type="text" id="projectTitleInput" placeholder="비워두면 폴더명 기반 자동 생성" />
+              </div>
+              <div class="studio-field">
+                <label for="focusHintInput">강조할 영역·팀 힌트 (선택)</label>
+                <input type="text" id="focusHintInput" placeholder="예: 인증/결제 흐름 중심으로 3개 탭 구성" />
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <section class="studio-log-box" id="studioLogBox" hidden>
+          <div class="studio-log-head">
+            <span id="studioProgressLabel">대기 중</span>
+            <div class="studio-log-head-right">
+              <span id="studioCharCount"></span>
+              <button type="button" class="studio-mini-btn studio-mini-danger" id="btnCancelGenerate" hidden>생성 취소</button>
+              <button type="button" class="studio-mini-btn" id="btnCopyLog" title="진행 로그만 클립보드에 복사">로그 복사</button>
+            </div>
+          </div>
+          <textarea class="studio-log-pre" id="studioLogPre" readonly rows="7" spellcheck="false"></textarea>
+        </section>
+      </div>
+
+      <div class="studio-save-tip">
+        생성 후 상단 <b>HTML 내보내기</b> 또는 <b>JSON 저장</b>으로 오프라인 보관 및 공유가 가능합니다.
+      </div>
+
+      <div class="studio-modal-footer">
+        <button type="button" class="action-btn" id="btnDownloadJson" hidden>생성된 JSON 저장</button>
+        <div class="studio-footer-right">
+          <button type="button" class="action-btn" id="btnCancelStudio">닫기</button>
+          <button type="button" class="action-btn primary" id="btnRunGenerate" disabled>바로 다이어그램 생성</button>
+        </div>
+      </div>
+      <div class="studio-toast" id="studioToast" role="status" aria-live="polite" hidden></div>
+    </div>
+  </div>
+
+  <div class="studio-modal-backdrop" id="urlLoadModal" hidden aria-modal="true" role="dialog" aria-labelledby="urlModalTitle">
+    <div class="studio-modal studio-url-modal">
+      <div class="studio-modal-header">
+        <div>
+          <div class="studio-modal-title" id="urlModalTitle">GitHub / URL에서 최신 아키텍처 열기</div>
+          <div class="studio-modal-sub">GitHub Actions로 자동 갱신되는 <code>docs/architecture.json</code>이나 외부 Raw JSON URL을 바로 연결합니다.</div>
+        </div>
+        <button type="button" class="dp-close" id="btnCloseUrlModal" title="닫기 (Esc)">×</button>
+      </div>
+      <div class="studio-modal-body">
+        <div class="studio-field">
+          <label for="remoteUrlInput">GitHub 레포지토리 또는 Raw JSON URL</label>
+          <input type="text" id="remoteUrlInput" placeholder="예: owner/repo, owner/repo@develop, 또는 https://github.com/owner/repo/blob/main/docs/architecture.json" autocomplete="off" />
+          <div class="studio-url-preview" id="remoteUrlPreview"></div>
+        </div>
+        <div class="studio-url-recents" id="remoteUrlRecents" hidden>
+          <div class="studio-url-recents-label">최근 연 주소</div>
+          <div class="studio-url-recents-list" id="remoteUrlRecentsList"></div>
+        </div>
+        <div class="studio-url-error" id="remoteUrlError" hidden></div>
+      </div>
+      <div class="studio-modal-footer">
+        <span class="studio-url-tip">로드 시 주소창에 <code>?data=...</code> 파라미터가 반영됩니다.</span>
+        <div class="studio-footer-right">
+          <button type="button" class="action-btn" id="btnCancelUrlModal">닫기</button>
+          <button type="button" class="action-btn primary" id="btnFetchRemoteUrl">불러오기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./js/studio.js"></script>
+  <!-- STUDIO:END -->
+</body>
+</html>

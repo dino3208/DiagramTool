@@ -1,0 +1,14 @@
+{
+  "name": "diagram-tool",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Universal Architecture Diagram Viewer & Generator (Vercel Serverless + Zero-dependency ES Modules)",
+  "scripts": {
+    "validate": "node tools/validate.mjs",
+    "bundle": "node tools/bundle-html.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

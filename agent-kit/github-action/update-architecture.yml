@@ -1,0 +1,77 @@
+name: Update Architecture Diagram
+
+on:
+  push:
+    branches: [main, master]
+    paths-ignore:
+      - 'docs/architecture.json'
+      - 'docs/architecture.html'
+      - '**.md'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '변경이 없어도 강제 갱신 (true/false)'
+        required: false
+        default: 'false'
+      use_ai:
+        description: '구조 변경 시 AI 최소 토큰 부분 갱신 사용 (true/false)'
+        required: false
+        default: 'true'
+
+permissions:
+  contents: write
+
+jobs:
+  update-architecture:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout target repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout DiagramTool CLI
+        uses: actions/checkout@v4
+        with:
+          # DiagramTool 레포지토리 경로로 필요시 수정하세요
+          repository: ${{ vars.DIAGRAM_TOOL_REPO || 'dino3208/DiagramTool' }}
+          path: .diagram-tool-cli
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run incremental architecture update
+        env:
+          # 선택 사항: GitHub Secrets에 AI_API_KEY (또는 OPENAI_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY)를 등록하면
+          # 파일 추가/삭제/심볼 시그니처 변경 시에만 최소 토큰으로 AI 부분 갱신을 수행합니다.
+          # 키가 없어도 정적 코드 인덱스(codeIndex)와 코드 스니펫은 0 토큰으로 자동 최신화됩니다.
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'openai' }}
+          AI_MODEL: ${{ vars.AI_MODEL || '' }}
+        run: |
+          ARGS="--repo . --json docs/architecture.json"
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            ARGS="$ARGS --force"
+          fi
+          if [ "${{ github.event.inputs.use_ai || 'true' }}" = "true" ] && [ -n "$AI_API_KEY" ]; then
+            ARGS="$ARGS --ai"
+          fi
+          node .diagram-tool-cli/tools/ci-update.mjs $ARGS
+
+      - name: Validate updated architecture.json
+        run: node .diagram-tool-cli/tools/validate.mjs docs/architecture.json
+
+      - name: Commit updated architecture.json
+        run: |
+          rm -rf .diagram-tool-cli
+          if git diff --quiet docs/architecture.json && [ -z "$(git status --porcelain docs/architecture.json)" ]; then
+            echo "No changes to docs/architecture.json"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/architecture.json
+          git commit -m "docs(arch): auto-update architecture.json [skip ci]"
+          git push
