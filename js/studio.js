@@ -1,4 +1,4 @@
-import { GenerateModalController } from './generate-modal.js';
+import { GenerateModalController, getSavedAiConfig } from './generate-modal.js';
 import { PURE_VIEWER_MODULES, assembleStandaloneHtml } from './shared/html-bundler.js';
 import {
   supportsDirectoryPicker,
@@ -390,6 +390,70 @@ async function applyLinkedFolderScan(scanResult, { silentPrefix = '✓ 코드 �
     });
   }
 }
+
+// Tour detour explanations: reuse the generator's saved BYOK model/key, never persisted server-side.
+window.__ARCH_TOUR_EXPLAIN_READY__ = () => !!getSavedAiConfig();
+window.__ARCH_TOUR_EXPLAIN__ = async (context, { signal, onChunk } = {}) => {
+  const cfg = getSavedAiConfig();
+  if (!cfg) throw new Error('저장된 AI 키가 없습니다. 새 다이어그램 > AI 설정에서 키를 먼저 등록하세요.');
+  const response = await fetch('/api/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      mode: 'explain',
+      provider: cfg.provider,
+      model: cfg.model,
+      apiKey: cfg.apiKey,
+      customEndpoint: cfg.customEndpoint,
+      context
+    }),
+    signal
+  });
+  if (!response.ok) {
+    let msg = `HTTP ${response.status}`;
+    try {
+      const j = await response.json();
+      if (j.error) msg = j.error;
+    } catch {
+      // ignore
+    }
+    throw new Error(msg);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let event = 'message';
+  let text = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() || '';
+    for (const line of lines) {
+      if (line.startsWith('event:')) {
+        event = line.slice(6).trim();
+      } else if (line.startsWith('data:')) {
+        const raw = line.slice(5).trim();
+        if (!raw) continue;
+        let data;
+        try {
+          data = JSON.parse(raw);
+        } catch {
+          continue;
+        }
+        if (event === 'chunk' && data.text) {
+          text += data.text;
+          onChunk?.(data.text);
+        } else if (event === 'error') {
+          throw new Error(data.message || 'AI 설명 중 오류가 발생했습니다.');
+        }
+      }
+    }
+  }
+  return text;
+};
 
 window.__ARCH_LINK_FOLDER__ = async () => {
   const api = window.__ARCH_VIEWER__;

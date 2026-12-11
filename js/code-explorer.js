@@ -50,7 +50,7 @@ export class CodeExplorerController {
     if (!this.rootEl) return;
     this.rootEl.innerHTML = `
       <div class="ce-layout-bar" data-ce="layoutBar" role="toolbar" aria-label="코드 탐색기 패널 표시 전환">
-        <span class="ce-layout-bar-label">레이아웃</span>
+        <span class="ce-layout-bar-label">패널</span>
         <div class="ce-layout-toggles">
           <button type="button" class="ce-layout-btn active" data-pane="tree" aria-pressed="true">솔루션 탐색기</button>
           <button type="button" class="ce-layout-btn active" data-pane="graph" aria-pressed="true">그래프</button>
@@ -63,10 +63,10 @@ export class CodeExplorerController {
       <div class="ce-panes-row" data-ce="panesRow">
       <aside class="ce-tree-pane" data-ce="treePane">
         <div class="ce-pane-head">
-          <span class="ce-pane-title">솔루션 탐색기</span>
+          <span class="ce-pane-title">탐색기</span>
           <div class="ce-tree-head-right">
-            <button type="button" class="ce-tree-tool-btn" data-ce="expandAll" title="모든 폴더 펼치기">펼치기</button>
-            <button type="button" class="ce-tree-tool-btn" data-ce="collapseAll" title="모든 폴더 접기">접기</button>
+            <button type="button" class="ce-tree-tool-btn" data-ce="expandAll" title="모든 폴더 펼치기" aria-label="모든 폴더 펼치기"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"/></svg></button>
+            <button type="button" class="ce-tree-tool-btn" data-ce="collapseAll" title="모든 폴더 접기" aria-label="모든 폴더 접기"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 20l5-5 5 5M7 4l5 5 5-5"/></svg></button>
             <span class="ce-pane-count" data-ce="fileCount">0개</span>
           </div>
         </div>
@@ -99,8 +99,8 @@ export class CodeExplorerController {
         <div class="ce-mid-header">
           <div class="ce-mid-nav">
             <div class="ce-nav-btns">
-              <button type="button" class="dp-back-btn ce-nav-btn" data-ce="backBtn" disabled title="뒤로 (Alt+←)">← 뒤로</button>
-              <button type="button" class="dp-back-btn ce-nav-btn" data-ce="forwardBtn" disabled title="앞으로 (Alt+→)">앞으로 →</button>
+              <button type="button" class="dp-back-btn ce-nav-btn" data-ce="backBtn" disabled title="뒤로 (Alt+←)" aria-label="뒤로"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+              <button type="button" class="dp-back-btn ce-nav-btn" data-ce="forwardBtn" disabled title="앞으로 (Alt+→)" aria-label="앞으로"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
             </div>
             <span class="ce-active-path" data-ce="activePath">파일을 선택하세요</span>
           </div>
@@ -118,9 +118,9 @@ export class CodeExplorerController {
           <div class="ce-graph-canvas" data-ce="graphCanvas"></div>
           <div class="ce-graph-hint" data-ce="graphHint">박스 클릭 시 연결 파일 이동 · 휠 확대/드래그</div>
           <div class="ce-graph-zoom">
-            <button type="button" class="zoom-btn" data-ce="zoomIn">+</button>
-            <button type="button" class="zoom-btn" data-ce="zoomOut">-</button>
-            <button type="button" class="zoom-btn" data-ce="zoomReset">초기화</button>
+            <button type="button" class="zoom-btn" data-ce="zoomIn" title="확대" aria-label="확대">+</button>
+            <button type="button" class="zoom-btn" data-ce="zoomOut" title="축소" aria-label="축소">&minus;</button>
+            <button type="button" class="zoom-btn" data-ce="zoomReset" title="화면에 맞춤">맞춤</button>
           </div>
         </div>
 
@@ -1166,6 +1166,55 @@ export class CodeExplorerController {
       }
     }
 
+    return null;
+  }
+
+  /** Public read-only helpers (used by the tour player) */
+  lookupSymbol(tok) {
+    if (!tok) return null;
+    return this._lookupProjectSymbol(tok);
+  }
+
+  getCodeContext(file, line, radius = 12) {
+    const path = this._matchFilePath(file || '') || file;
+    const entry = path ? this.filesMap.get(path) : null;
+    if (!entry) return '';
+    const fullText = window.__ARCH_SOURCE_FILES__?.get(entry.path) ?? entry.code ?? null;
+    if (fullText) {
+      const lines = fullText.split(/\r?\n/);
+      const center = Math.max(1, Math.min(line || 1, lines.length));
+      const from = Math.max(1, center - radius);
+      const to = Math.min(lines.length, center + radius);
+      const out = [];
+      for (let i = from; i <= to; i += 1) out.push(`${i}: ${lines[i - 1]}`);
+      return out.join('\n');
+    }
+    const sym = entry.symbols.find((s) => s.line === line) || entry.symbols[0];
+    return sym?.sig ? `${sym.line || 1}: ${sym.sig}` : '';
+  }
+
+  /**
+   * Source lines for a file (full text when available, else the best snippet / signature).
+   * Returns { path, startLine, lines, isFull, symbols } or null.
+   */
+  getFileLines(file, line = null) {
+    const path = this._matchFilePath(file || '') || null;
+    const entry = path ? this.filesMap.get(path) : null;
+    if (!entry) return null;
+    const symbols = (entry.symbols || []).map((s) => ({ name: s.name, line: s.line || 1 }));
+    const fullText = window.__ARCH_SOURCE_FILES__?.get(entry.path) ?? entry.code ?? null;
+    if (fullText) {
+      return { path: entry.path, startLine: 1, lines: fullText.split(/\r?\n/), isFull: true, symbols };
+    }
+    const symbolsDict = this.data?.symbols || {};
+    const near = entry.symbols.find((s) => s.line === line) || entry.symbols[0];
+    const full = near ? symbolsDict[near.symKey || near.name] : null;
+    if (full?.snippet?.code) {
+      return { path: entry.path, startLine: full.snippet.startLine || 1, lines: full.snippet.code.split(/\r?\n/), isFull: false, symbols };
+    }
+    if (near?.sig) {
+      return { path: entry.path, startLine: near.line || 1, lines: [near.sig], isFull: false, symbols };
+    }
     return null;
   }
 

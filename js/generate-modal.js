@@ -250,6 +250,36 @@ export function buildManualWebPrompt({ context, referenceDocs, projectTitle, foc
   return blocks.join('\n');
 }
 
+/**
+ * Last API model + key the user chose in the generator (browser storage only).
+ * Returns null when no usable BYOK setup exists.
+ */
+export function getSavedAiConfig() {
+  try {
+    const pref = JSON.parse(window.localStorage.getItem(LAST_PREF_KEY) || '{}');
+    let opt = null;
+    for (const tier of MODEL_TIERS) {
+      opt = tier.options.find((o) => o.id === pref.apiOptionId) || null;
+      if (opt) break;
+    }
+    if (!opt || opt.provider === 'none' || opt.provider === 'manual') return null;
+    const keyName = KEY_PREFIX + opt.provider;
+    const apiKey = window.sessionStorage.getItem(keyName) || window.localStorage.getItem(keyName) || '';
+    if (!apiKey) return null;
+    let model = opt.model;
+    let customEndpoint;
+    if (opt.provider === 'custom') {
+      const cfg = JSON.parse(window.localStorage.getItem(CUSTOM_CFG_KEY) || '{}');
+      model = cfg.model || '';
+      customEndpoint = cfg.url || '';
+      if (!model || !customEndpoint) return null;
+    }
+    return { provider: opt.provider, model, apiKey, customEndpoint, label: opt.name };
+  } catch {
+    return null;
+  }
+}
+
 export function estimateTokens(text) {
   const str = String(text || '');
   if (!str) return 0;

@@ -12,6 +12,8 @@ export const PURE_VIEWER_MODULES = [
   'diagram-renderer.js',
   'detail-panel.js',
   'code-explorer.js',
+  'tour-stage.js',
+  'tour-player.js',
   'main.js'
 ];
 

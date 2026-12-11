@@ -339,6 +339,40 @@
         }
       }
     },
+    "tours": {
+      "type": "array",
+      "description": "단계별 코드 투어 (재생 · 정지 · 곁가지 설명 후 원래 단계로 복귀)",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "steps"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$", "description": "투어 고유 키" },
+          "title": { "type": "string", "minLength": 1, "description": "투어 제목 (예: 주문 생성 흐름)" },
+          "description": { "type": "string", "description": "투어 한 줄 소개" },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["text"],
+              "additionalProperties": false,
+              "properties": {
+                "title": { "type": "string", "description": "단계 짧은 제목" },
+                "text": { "type": "string", "minLength": 1, "description": "이 단계에서 보여줄 설명" },
+                "view": { "type": "string", "description": "다이어그램 단계: 전환할 views[].id" },
+                "nodes": { "type": "array", "items": { "type": "string" }, "description": "다이어그램 단계: 강조할 nodes 키 목록" },
+                "file": { "type": "string", "description": "코드 단계: 열 파일 경로 (path 또는 path:line)" },
+                "line": { "type": "integer", "minimum": 1, "description": "코드 단계: 가리킬 줄 번호" },
+                "symbol": { "type": "string", "description": "코드 단계: 가리킬 심볼 (file이 없으면 symbols에서 위치를 찾음)" },
+                "lines": { "type": "array", "items": { "type": "integer", "minimum": 1 }, "minItems": 2, "maxItems": 2, "description": "코드 단계: 스포트라이트로 밝힐 줄 범위 [시작, 끝]" },
+                "marks": { "type": "array", "items": { "type": "string" }, "description": "코드 단계: 범위 안에서 밑줄로 짚을 식별자·문자열" }
+              }
+            }
+          }
+        }
+      }
+    },
     "codeIndex": {
       "type": "object",
       "additionalProperties": false,

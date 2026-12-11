@@ -1,10 +1,11 @@
 import { ThemeRegistry } from './theme-registry.js';
 import { SyntaxHighlighter } from './syntax-highlighter.js';
-import { parseEdges, applyVisualFilters, highlightFlow, clearFlowHighlight } from './flow-highlighter.js';
+import { parseEdges, applyVisualFilters, highlightFlow, clearFlowHighlight, matchEdgeElements } from './flow-highlighter.js';
 import { renderMermaidGraph, resolveNodeId } from './diagram-renderer.js';
 import { DetailPanelController } from './detail-panel.js';
 import { CodeExplorerController } from './code-explorer.js';
 import { exportSvgFile, exportPngFile, copyMermaidCode } from './exporter.js';
+import { TourPlayer } from './tour-player.js';
 
 window.__ARCH_VIEWER_BOOTED__ = true;
 
@@ -45,6 +46,7 @@ const els = {
   dpVsLegend: document.getElementById('dpVsLegend'),
   dpBody: document.getElementById('dpBody'),
   btnCloseDetail: document.getElementById('btnCloseDetail'),
+  btnTour: document.getElementById('btnTour'),
   dynamicOwnerStyles: document.getElementById('dynamicOwnerStyles')
 };
 
@@ -135,6 +137,7 @@ const state = {
   highlighter: null,
   detailPanel: null,
   codeExplorer: null,
+  tourPlayer: null,
   workspaceMode: 'diagram',
   diagramNeedsRender: false,
   sessionPersistable: false,
@@ -160,7 +163,7 @@ function showStatus(msg, isError = false) {
 }
 
 function refitPanZoom() {
-  if (!state.panZoom) return;
+  if (!state.panZoom || state.tourPlayer?.isActive()) return;
   setTimeout(() => {
     if (!state.panZoom) return;
     state.panZoom.resize();
@@ -346,7 +349,7 @@ async function renderView(viewId) {
   }
 }
 
-function setWorkspaceMode(mode) {
+function setWorkspaceMode(mode, { skipAutoRender = false } = {}) {
   state.workspaceMode = mode === 'code' ? 'code' : 'diagram';
   scheduleSessionStatePersist();
   const isCode = state.workspaceMode === 'code';
@@ -361,8 +364,8 @@ function setWorkspaceMode(mode) {
   if (els.diagramWorkspace) els.diagramWorkspace.hidden = isCode;
   if (els.codeExplorerWorkspace) els.codeExplorerWorkspace.hidden = !isCode;
 
-  els.tabBar.style.display = isCode ? 'none' : '';
-  els.legendBar.style.display = isCode ? 'none' : '';
+  const subbar = els.tabBar.closest('.subbar');
+  if (subbar) subbar.hidden = isCode;
   els.btnFlowMode.style.display = isCode ? 'none' : '';
   if (els.exportMenuWrap) els.exportMenuWrap.style.display = isCode ? 'none' : '';
   if (els.exportMenu) els.exportMenu.hidden = true;
@@ -374,6 +377,7 @@ function setWorkspaceMode(mode) {
     const meta = state.data?.meta || {};
     const pendingEnabled = meta.pendingToggle?.enabled !== false && state.registry?.hasAnyPending();
     els.btnHidePending.style.display = pendingEnabled ? '' : 'none';
+    if (skipAutoRender) return;
     if ((state.diagramNeedsRender || !state.panZoom || !els.viewer.querySelector('svg')) && state.data?.views?.length) {
       const targetId = (state.currentViewId && state.viewsById.has(state.currentViewId))
         ? state.currentViewId
@@ -383,6 +387,108 @@ function setWorkspaceMode(mode) {
       refitPanZoom();
     }
   }
+}
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+function splitFileLine(raw) {
+  const m = String(raw || '').match(/^(.*?):(\d+)(?:-\d+)?$/);
+  return m ? { file: m[1], line: parseInt(m[2], 10) || null } : { file: String(raw || ''), line: null };
+}
+
+/** Code scene for the tour stage: file lines + spotlight range + marks. */
+function buildTourCodeScene({ file = '', line = null, symbol = null, lines = null, marks = null, detour = false }) {
+  const ce = state.codeExplorer;
+  if (!ce) return null;
+  let target = splitFileLine(file);
+  if (line) target.line = line;
+  if (symbol && (!target.file || !target.line)) {
+    const hit = ce.resolveCodeTarget(symbol);
+    if (hit) {
+      if (!target.file) target.file = hit.file;
+      if (!target.line) target.line = hit.line || 1;
+    } else if (!target.file) {
+      return null;
+    }
+  }
+  const src = ce.getFileLines(target.file, target.line);
+  if (!src) return null;
+  const lo = src.startLine;
+  const hi = src.startLine + src.lines.length - 1;
+  const at = Math.max(lo, Math.min(target.line || lo, hi));
+
+  let range;
+  if (Array.isArray(lines) && lines.length === 2) {
+    range = [lines[0], lines[1]];
+  } else {
+    const nextSym = src.symbols.map((s) => s.line).filter((l) => l > at).sort((x, y) => x - y)[0];
+    const end = Math.min(nextSym ? nextSym - 1 : hi, at + (detour ? 7 : 9));
+    range = [at, Math.max(at, end)];
+  }
+  range = [Math.max(lo, Math.min(range[0], hi)), Math.max(lo, Math.min(range[1], hi))];
+  while (range[1] > range[0] && !String(src.lines[range[1] - lo] || '').trim()) range[1] -= 1;
+
+  return {
+    kind: 'code',
+    path: src.path,
+    startLine: src.startLine,
+    lines: src.lines,
+    isFull: src.isFull,
+    range,
+    marks: Array.isArray(marks) ? marks : (detour && symbol ? [symbol] : [])
+  };
+}
+
+/** Diagram scene: render the view if needed, then hand focus nodes + links to the stage. */
+async function buildTourDiagramScene(viewId, nodeIds = []) {
+  const targetView = (viewId && state.viewsById.has(viewId)) ? viewId : (state.currentViewId || state.data?.views?.[0]?.id);
+  if (!targetView) return null;
+  if (state.workspaceMode !== 'diagram') setWorkspaceMode('diagram', { skipAutoRender: true });
+  const needRender = targetView !== state.currentViewId || state.diagramNeedsRender || !state.panZoom || !els.viewer.querySelector('svg');
+  if (needRender) {
+    await nextFrame();
+    await renderView(targetView);
+  }
+  const svgEl = els.viewer.querySelector('svg');
+  if (!svgEl) return null;
+  const focus = new Set(nodeIds);
+  const nodeEls = nodeIds.map((id) => state.currentNodeMap.get(id)).filter(Boolean);
+  const edgePaths = matchEdgeElements(svgEl, state.currentGraphEdges)
+    .filter(({ edge, pathEl }) => pathEl && focus.has(edge.from) && focus.has(edge.to))
+    .map(({ pathEl }) => pathEl);
+  return { kind: 'diagram', viewId: targetView, panZoom: state.panZoom, nodeEls, edgePaths };
+}
+
+function ensureTourPlayer() {
+  if (state.tourPlayer) return;
+  state.tourPlayer = new TourPlayer({
+    launcherEl: els.btnTour,
+    highlighter: state.highlighter,
+    actions: {
+      buildScene: async (t) => {
+        if (t.file || t.symbol) return buildTourCodeScene(t);
+        if (t.view || (Array.isArray(t.nodes) && t.nodes.length)) return buildTourDiagramScene(t.view, t.nodes || []);
+        return null;
+      },
+      prepareStage: () => {
+        if (state.workspaceMode !== 'diagram') setWorkspaceMode('diagram', { skipAutoRender: true });
+        state.detailPanel?.close();
+        return { viewerEl: els.viewer, panZoom: state.panZoom };
+      },
+      releaseStage: () => {
+        refreshVisuals([]);
+        if (state.diagramNeedsRender || !els.viewer.querySelector('svg')) {
+          renderView(state.currentViewId || state.data?.views?.[0]?.id);
+        } else {
+          refitPanZoom();
+        }
+      },
+      currentViewId: () => state.currentViewId,
+      lookupSymbol: (tok) => state.codeExplorer?.lookupSymbol(tok) || null,
+      getCodeContext: (file, line) => state.codeExplorer?.getCodeContext(file, line) || '',
+      getNodeInfo: (id) => state.registry?.getNode(id) || null
+    }
+  });
 }
 
 function loadArchitectureData(data, { persist = true, workspaceMode = null, viewId = null } = {}) {
@@ -474,6 +580,8 @@ function loadArchitectureData(data, { persist = true, workspaceMode = null, view
   } else if (state.codeExplorer) {
     state.codeExplorer.updateData(data, state.highlighter);
   }
+  ensureTourPlayer();
+  state.tourPlayer?.setData(data, state.highlighter);
 
   els.loaderOverlay.hidden = true;
   const targetViewId = (state.currentViewId && state.viewsById.has(state.currentViewId))
@@ -529,7 +637,10 @@ function bindEvents() {
     const dy = e.clientY - y;
     if (dx * dx + dy * dy > 64) return;
     const nodeId = resolveNodeId(node, state.registry);
-    if (nodeId) {
+    if (nodeId && state.tourPlayer?.isActive()) {
+      // During a tour, clicking a box opens a detour explanation on the stage
+      state.tourPlayer.handleUserTarget({ kind: 'node', id: nodeId });
+    } else if (nodeId) {
       state.detailPanel.toggleNode(nodeId);
     } else {
       showStatus('상세 미연결 노드: ' + (node.id || 'unknown'), true);
@@ -637,26 +748,41 @@ function bindEvents() {
     return `${prefix}-${state.currentViewId || 'view'}`;
   };
 
-  const closeExportMenu = () => {
-    if (els.exportMenu) els.exportMenu.hidden = true;
-    if (els.btnExportMenu) els.btnExportMenu.setAttribute('aria-expanded', 'false');
+  // Header dropdowns (image export, file menu): one open at a time, closed on outside click or Esc.
+  const dropdowns = [
+    ['exportMenuWrap', 'btnExportMenu', 'exportMenu'],
+    ['fileMenuWrap', 'btnFileMenu', 'fileMenu'],
+  ].map(([wrap, btn, menu]) => ({
+    wrap: document.getElementById(wrap),
+    btn: document.getElementById(btn),
+    menu: document.getElementById(menu),
+  })).filter((d) => d.btn && d.menu);
+  const closeMenu = (d) => {
+    d.menu.hidden = true;
+    d.btn.setAttribute('aria-expanded', 'false');
   };
-  if (els.btnExportMenu && els.exportMenu) {
-    els.btnExportMenu.addEventListener('click', (e) => {
+  const closeExportMenu = () => dropdowns.forEach(closeMenu);
+  dropdowns.forEach((d) => {
+    d.btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const willOpen = els.exportMenu.hidden;
-      els.exportMenu.hidden = !willOpen;
-      els.btnExportMenu.setAttribute('aria-expanded', String(willOpen));
+      const willOpen = d.menu.hidden;
+      closeExportMenu();
+      d.menu.hidden = !willOpen;
+      d.btn.setAttribute('aria-expanded', String(willOpen));
     });
-    document.addEventListener('click', (e) => {
-      if (!els.exportMenu.hidden && !els.exportMenuWrap?.contains(e.target)) {
-        closeExportMenu();
-      }
+    // Picking any item closes the menu (the item's own handler still runs).
+    d.menu.addEventListener('click', (e) => {
+      if (e.target.closest('.export-menu-item')) closeMenu(d);
     });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeExportMenu();
+  });
+  document.addEventListener('click', (e) => {
+    dropdowns.forEach((d) => {
+      if (!d.menu.hidden && !d.wrap?.contains(e.target)) closeMenu(d);
     });
-  }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeExportMenu();
+  });
 
   els.btnSvg.addEventListener('click', () => {
     closeExportMenu();
@@ -792,6 +918,9 @@ async function boot() {
       els.btnLoadJson.style.display = 'none';
       if (els.btnSaveJson) els.btnSaveJson.style.display = 'none';
       if (els.btnResetSample) els.btnResetSample.hidden = true;
+      // Embedded single-file viewer: every file action is unavailable, so drop the menu itself.
+      const fileMenuWrap = document.getElementById('fileMenuWrap');
+      if (fileMenuWrap) fileMenuWrap.hidden = true;
       loadArchitectureData(window.__ARCH_DATA__, { persist: false });
       return;
     } catch (err) {

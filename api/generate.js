@@ -38,6 +38,39 @@ OUTPUT RULES:
    - Each entry: { "kind", "ownerIds", "file", "sig", "how": ["..."], "related": ["OtherSymbol"] }.
    - Only cite real files, symbols, and relationships grounded in the provided project context.`;
 
+export const EXPLAIN_SYSTEM_PROMPT = `You are a senior engineer guiding a developer through a step-by-step code tour inside DiagramTool.
+The developer paused the tour and clicked a piece of code (or a diagram box) to ask about it.
+
+ANSWER RULES:
+- Answer in Korean, plain prose, 3 to 6 short sentences. No markdown headings, no lists, no code fences.
+- Wrap code identifiers in backticks like \`createOrder\`.
+- First say what the clicked item does, then how it relates to the CURRENT tour step, then (if relevant) where it is created or called from.
+- Use only the provided context. If the context is not enough, say what is unknown instead of guessing.`;
+
+function clip(value, max) {
+  return String(value ?? '').slice(0, max);
+}
+
+export function buildExplainPrompt(payload) {
+  const ctx = payload.context && typeof payload.context === 'object' ? payload.context : {};
+  const target = ctx.target && typeof ctx.target === 'object' ? ctx.target : {};
+  const notes = Array.isArray(target.notes) ? target.notes.slice(0, 6).map((n) => `- ${clip(n, 300)}`) : [];
+  return [
+    `TOUR: ${clip(ctx.tourTitle, 200)}`,
+    `CURRENT STEP ${Number(ctx.stepIndex) || 0}/${Number(ctx.stepCount) || 0}: ${clip(ctx.stepTitle, 200)}`,
+    `STEP EXPLANATION: ${clip(ctx.stepText, 1200)}`,
+    `STEP FOCUS: ${clip(ctx.stepFocus, 300)}`,
+    '',
+    `CLICKED ITEM: ${clip(target.name, 200)} (${clip(target.kind, 80)})`,
+    `LOCATION: ${clip(target.location, 300)}`,
+    `SIGNATURE: ${clip(target.sig, 600)}`,
+    ...(notes.length ? ['KNOWN NOTES:', ...notes] : []),
+    ...(ctx.codeContext ? ['', 'NEARBY SOURCE (line: code):', clip(ctx.codeContext, 6000)] : []),
+    '',
+    'Explain the clicked item in the context of the current tour step.'
+  ].join('\n');
+}
+
 export function validateEndpointUrl(rawUrl) {
   let parsed;
   try {
@@ -180,12 +213,12 @@ async function* parseSseStream(readableStream) {
   }
 }
 
-async function streamOpenAiCompatible({ endpoint, apiKey, model, userPrompt, includeUsage = false, jsonMode = false, extraHeaders = {}, res }) {
+async function streamOpenAiCompatible({ endpoint, apiKey, model, userPrompt, systemPrompt = SYSTEM_PROMPT, includeUsage = false, jsonMode = false, extraHeaders = {}, res }) {
   const reqBody = {
     model,
     stream: true,
     messages: [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt }
     ]
   };
@@ -231,7 +264,7 @@ async function streamOpenAiCompatible({ endpoint, apiKey, model, userPrompt, inc
   }
 }
 
-async function streamAnthropic({ apiKey, model, userPrompt, res }) {
+async function streamAnthropic({ apiKey, model, userPrompt, systemPrompt = SYSTEM_PROMPT, maxTokens = 16384, res }) {
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -241,9 +274,9 @@ async function streamAnthropic({ apiKey, model, userPrompt, res }) {
     },
     body: JSON.stringify({
       model,
-      max_tokens: 16384,
+      max_tokens: maxTokens,
       stream: true,
-      system: SYSTEM_PROMPT,
+      system: systemPrompt,
       messages: [{ role: 'user', content: userPrompt }]
     })
   });
@@ -284,7 +317,7 @@ async function streamAnthropic({ apiKey, model, userPrompt, res }) {
   }
 }
 
-async function streamGemini({ apiKey, model, userPrompt, res }) {
+async function streamGemini({ apiKey, model, userPrompt, systemPrompt = SYSTEM_PROMPT, jsonMode = true, res }) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`;
   const response = await fetch(url, {
     method: 'POST',
@@ -294,14 +327,12 @@ async function streamGemini({ apiKey, model, userPrompt, res }) {
     },
     body: JSON.stringify({
       systemInstruction: {
-        parts: [{ text: SYSTEM_PROMPT }]
+        parts: [{ text: systemPrompt }]
       },
       contents: [
         { role: 'user', parts: [{ text: userPrompt }] }
       ],
-      generationConfig: {
-        responseMimeType: 'application/json'
-      }
+      generationConfig: jsonMode ? { responseMimeType: 'application/json' } : {}
     })
   });
 
@@ -385,7 +416,10 @@ export default async function handler(req, res) {
     Connection: 'keep-alive'
   });
 
-  const userPrompt = buildUserPrompt(payload);
+  const isExplain = payload.mode === 'explain';
+  const userPrompt = isExplain ? buildExplainPrompt(payload) : buildUserPrompt(payload);
+  const systemPrompt = isExplain ? EXPLAIN_SYSTEM_PROMPT : SYSTEM_PROMPT;
+  const jsonMode = !isExplain;
 
   try {
     if (provider === 'openai') {
@@ -394,8 +428,9 @@ export default async function handler(req, res) {
         apiKey,
         model,
         userPrompt,
+        systemPrompt,
         includeUsage: true,
-        jsonMode: true,
+        jsonMode,
         res
       });
     } else if (provider === 'groq') {
@@ -404,8 +439,9 @@ export default async function handler(req, res) {
         apiKey,
         model,
         userPrompt,
+        systemPrompt,
         includeUsage: true,
-        jsonMode: true,
+        jsonMode,
         res
       });
     } else if (provider === 'openrouter') {
@@ -414,6 +450,7 @@ export default async function handler(req, res) {
         apiKey,
         model,
         userPrompt,
+        systemPrompt,
         includeUsage: true,
         jsonMode: false,
         extraHeaders: {
@@ -428,13 +465,14 @@ export default async function handler(req, res) {
         apiKey,
         model,
         userPrompt,
+        systemPrompt,
         includeUsage: false,
         res
       });
     } else if (provider === 'anthropic') {
-      await streamAnthropic({ apiKey, model, userPrompt, res });
+      await streamAnthropic({ apiKey, model, userPrompt, systemPrompt, maxTokens: isExplain ? 1024 : 16384, res });
     } else if (provider === 'gemini') {
-      await streamGemini({ apiKey, model, userPrompt, res });
+      await streamGemini({ apiKey, model, userPrompt, systemPrompt, jsonMode, res });
     } else {
       throw new Error(`지원하지 않는 provider입니다: ${provider}`);
     }

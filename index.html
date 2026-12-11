@@ -10,25 +10,18 @@
   <style id="dynamicOwnerStyles"></style>
 </head>
 <body>
-  <div class="topbar">
-    <div class="topbar-left">
-      <div class="title-wrap">
-        <div class="title" id="appTitle">Architecture Diagram Viewer</div>
-        <div class="subtitle" id="appSubtitle">데이터를 불러오는 중입니다...</div>
-      </div>
-      <div class="mode-switch" id="workspaceModeSwitch" role="tablist" aria-label="뷰어 대분류 모드">
-        <button type="button" class="mode-btn active" data-mode="diagram" role="tab" aria-selected="true">아키텍처 다이어그램</button>
-        <button type="button" class="mode-btn" data-mode="code" role="tab" aria-selected="false">코드 구조 탐색기</button>
-      </div>
+  <header class="app-header">
+    <div class="app-id">
+      <div class="title" id="appTitle">Architecture Diagram Viewer</div>
+      <div class="subtitle" id="appSubtitle">데이터를 불러오는 중입니다...</div>
     </div>
-    <div class="legend" id="legendBar"></div>
-  </div>
-
-  <div class="subbar">
-    <div class="tabs" id="tabBar"></div>
+    <div class="mode-switch" id="workspaceModeSwitch" role="tablist" aria-label="뷰어 대분류 모드">
+      <button type="button" class="mode-btn active" data-mode="diagram" role="tab" aria-selected="true">다이어그램</button>
+      <button type="button" class="mode-btn" data-mode="code" role="tab" aria-selected="false">코드 탐색기</button>
+    </div>
     <div class="actions">
+      <span id="status" role="status" aria-live="polite"></span>
       <!-- STUDIO:START -->
-      <button type="button" class="action-btn studio-accent" id="btnOpenGenerator">새 다이어그램</button>
       <div class="studio-folder-chip-wrap" id="folderStatusWrap">
         <button type="button" class="action-btn studio-folder-chip unlinked" id="btnFolderStatusChip" title="로컬 프로젝트 폴더 연결 및 변경분 확인">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
@@ -44,26 +37,45 @@
           <div class="studio-fp-actions" id="fpActions"></div>
         </div>
       </div>
-      <button type="button" class="action-btn" id="btnOpenUrl" title="GitHub 저장소(owner/repo) 또는 Raw JSON URL 불러오기">GitHub / URL</button>
-      <button type="button" class="action-btn studio-export-highlight" id="btnExportHtml" title="현재 다이어그램과 코드 탐색기를 서버 없이 열 수 있는 단일 HTML 파일로 저장합니다.">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        <span>HTML 내보내기</span>
-      </button>
       <!-- STUDIO:END -->
+      <div class="tour-launch-wrap">
+        <button type="button" class="action-btn tour-launch" id="btnTour" hidden title="단계별 코드 투어 재생 (Space 재생/정지 · ←/→ 단계 이동)">
+          <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+          <span>코드 투어</span>
+        </button>
+      </div>
       <div class="export-dropdown" id="exportMenuWrap">
-        <button type="button" class="action-btn" id="btnExportMenu" aria-haspopup="menu" aria-expanded="false" title="PNG · SVG · Mermaid 코드 내보내기">내보내기 ▾</button>
-        <div class="export-menu" id="exportMenu" role="menu" hidden>
+        <button type="button" class="action-btn" id="btnExportMenu" aria-haspopup="menu" aria-expanded="false" title="PNG · SVG · Mermaid 코드 내보내기">이미지 <span class="caret" aria-hidden="true"></span></button>
+        <div class="export-menu glass" id="exportMenu" role="menu" hidden>
           <button type="button" class="export-menu-item" id="btnPng" role="menuitem">PNG 이미지 저장</button>
           <button type="button" class="export-menu-item" id="btnSvg" role="menuitem">SVG 벡터 저장</button>
           <button type="button" class="export-menu-item" id="btnCopy" role="menuitem">Mermaid 코드 복사</button>
         </div>
       </div>
-      <button type="button" class="action-btn" id="btnSaveJson" title="현재 다이어그램·코드 인덱스가 포함된 JSON 파일 저장">JSON 저장</button>
-      <button type="button" class="action-btn" id="btnLoadJson" title="로컬 architecture.json 파일 열기">JSON 열기</button>
-      <button type="button" class="action-btn" id="btnResetSample" hidden title="저장된 브라우저 세션을 비우고 기본 샘플 프로젝트로 돌아갑니다.">샘플 초기화</button>
+      <div class="export-dropdown" id="fileMenuWrap">
+        <button type="button" class="action-btn" id="btnFileMenu" aria-haspopup="menu" aria-expanded="false" title="열기 · 저장 · 공유">파일 <span class="caret" aria-hidden="true"></span></button>
+        <div class="export-menu glass" id="fileMenu" role="menu" hidden>
+          <button type="button" class="export-menu-item" id="btnLoadJson" role="menuitem">JSON 열기<span class="menu-hint">로컬 architecture.json</span></button>
+          <button type="button" class="export-menu-item" id="btnSaveJson" role="menuitem">JSON 저장<span class="menu-hint">코드 인덱스 포함</span></button>
+          <!-- STUDIO:START -->
+          <button type="button" class="export-menu-item" id="btnOpenUrl" role="menuitem">GitHub / URL 불러오기<span class="menu-hint">owner/repo 또는 Raw JSON</span></button>
+          <div class="menu-sep" role="separator"></div>
+          <button type="button" class="export-menu-item" id="btnExportHtml" role="menuitem">HTML 내보내기<span class="menu-hint">서버 없이 여는 단일 파일</span></button>
+          <!-- STUDIO:END -->
+          <div class="menu-sep" role="separator"></div>
+          <button type="button" class="export-menu-item" id="btnResetSample" role="menuitem" hidden>샘플 초기화<span class="menu-hint">저장된 세션 비우기</span></button>
+        </div>
+      </div>
       <input type="file" id="jsonFileInput" accept=".json,application/json" hidden />
-      <span id="status"></span>
+      <!-- STUDIO:START -->
+      <button type="button" class="action-btn primary" id="btnOpenGenerator">새 다이어그램</button>
+      <!-- STUDIO:END -->
     </div>
+  </header>
+
+  <div class="subbar">
+    <div class="tabs" id="tabBar"></div>
+    <div class="legend" id="legendBar"></div>
   </div>
 
   <!-- STUDIO:START -->
@@ -90,15 +102,15 @@
   <div class="workspace" id="diagramWorkspace">
     <div class="viewer-wrap" id="viewerWrap">
       <div id="viewer"></div>
-      <div class="hint-pill" id="hintPill">박스를 누르면 상세·흐름이 켜지고 여러 개 합쳐 볼 수 있습니다 (다시 누르면 해당 박스만 해제)</div>
+      <div class="hint-pill" id="hintPill">박스 클릭: 상세와 흐름 · 여러 개 선택 가능 · 휠: 확대</div>
       <div class="canvas-controls" id="canvasControls" aria-label="다이어그램 보기 옵션">
         <button type="button" class="canvas-ctrl-btn" id="btnHidePending" title="예정(미구현) 노드 표시/숨김 전환">예정: 표시</button>
         <button type="button" class="canvas-ctrl-btn" id="btnFlowMode" title="노드 클릭 시 연결 흐름 표시 방식 전환">흐름: 이어지는 체인</button>
       </div>
       <div class="zoom-controls">
-        <button type="button" class="zoom-btn" id="btnZoomIn">+</button>
-        <button type="button" class="zoom-btn" id="btnZoomOut">-</button>
-        <button type="button" class="zoom-btn" id="btnZoomReset">초기화</button>
+        <button type="button" class="zoom-btn" id="btnZoomIn" title="확대" aria-label="확대">+</button>
+        <button type="button" class="zoom-btn" id="btnZoomOut" title="축소" aria-label="축소">&minus;</button>
+        <button type="button" class="zoom-btn" id="btnZoomReset" title="화면에 맞춤 (더블클릭)">맞춤</button>
       </div>
       <div class="loader-overlay" id="loaderOverlay" hidden>
         <div class="loader-card">

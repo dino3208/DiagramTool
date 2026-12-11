@@ -253,6 +253,77 @@ export function validateArchitecture(data) {
     }
   }
 
+  // 6. Tours (step-by-step code walkthroughs)
+  let tourCount = 0;
+  if (data.tours !== undefined) {
+    if (!Array.isArray(data.tours)) {
+      addError('tours 는 배열이어야 합니다.');
+    } else {
+      const tourIds = new Set();
+      const codeIndexFiles = data.codeIndex?.files && typeof data.codeIndex.files === 'object' ? data.codeIndex.files : {};
+      const knownFiles = new Set(Object.keys(codeIndexFiles).map((p) => p.replace(/\\/g, '/')));
+      for (const sym of Object.values(symbols)) {
+        const ref = String(sym?.snippet?.file || sym?.file || '').replace(/\\/g, '/').replace(/:\d+$/, '');
+        if (ref) knownFiles.add(ref);
+      }
+      data.tours.forEach((tour, ti) => {
+        const at = `tours[${ti}]`;
+        if (!tour || typeof tour !== 'object') {
+          addError(`${at} 는 객체여야 합니다.`);
+          return;
+        }
+        tourCount += 1;
+        if (!tour.id) addError(`${at}.id 누락`);
+        else if (tourIds.has(tour.id)) addError(`${at}.id "${tour.id}" 중복`);
+        else tourIds.add(tour.id);
+        if (!tour.title) addError(`${at}.title 누락`);
+        if (!Array.isArray(tour.steps) || !tour.steps.length) {
+          addError(`${at}.steps 는 1개 이상의 단계가 필요합니다.`);
+          return;
+        }
+        tour.steps.forEach((step, si) => {
+          const sp = `${at}.steps[${si}]`;
+          if (!step || typeof step !== 'object') {
+            addError(`${sp} 는 객체여야 합니다.`);
+            return;
+          }
+          if (!step.text) addError(`${sp}.text 누락`);
+          if (step.view && !viewIds.has(step.view)) addError(`${sp}.view "${step.view}" 가 views에 존재하지 않습니다.`);
+          if (step.nodes !== undefined) {
+            if (!Array.isArray(step.nodes)) addError(`${sp}.nodes 는 배열이어야 합니다.`);
+            else step.nodes.forEach((nid) => {
+              if (!nodeIds.has(nid)) addError(`${sp}.nodes "${nid}" 가 nodes에 존재하지 않습니다.`);
+            });
+          }
+          if (step.line !== undefined && !(Number.isInteger(step.line) && step.line >= 1)) {
+            addError(`${sp}.line 은 1 이상의 정수여야 합니다.`);
+          }
+          if (step.lines !== undefined) {
+            const ok = Array.isArray(step.lines) && step.lines.length === 2
+              && step.lines.every((n) => Number.isInteger(n) && n >= 1) && step.lines[0] <= step.lines[1];
+            if (!ok) addError(`${sp}.lines 는 [시작, 끝] 형태의 1 이상 정수 2개여야 합니다 (시작 <= 끝).`);
+          }
+          if (step.marks !== undefined && !(Array.isArray(step.marks) && step.marks.every((m) => typeof m === 'string' && m))) {
+            addError(`${sp}.marks 는 비어 있지 않은 문자열 배열이어야 합니다.`);
+          }
+          if (step.symbol && !symbols[step.symbol] && !step.file) {
+            addWarning(`${sp}.symbol "${step.symbol}" 는 symbols 사전에 없고 file도 없어 위치를 찾지 못할 수 있습니다.`);
+          }
+          if (step.file) {
+            const fp = String(step.file).replace(/\\/g, '/').replace(/:\d+$/, '');
+            const hit = knownFiles.has(fp) || Array.from(knownFiles).some((k) => k.endsWith('/' + fp) || fp.endsWith('/' + k));
+            if (!hit) addWarning(`${sp}.file "${step.file}" 는 symbols/codeIndex에 없는 파일입니다 (로컬 폴더 연결 시에만 열릴 수 있음).`);
+          }
+          const isCode = !!(step.file || step.symbol);
+          const isDiagram = !!(step.view || (Array.isArray(step.nodes) && step.nodes.length));
+          if (!isCode && !isDiagram) {
+            addWarning(`${sp} 는 view/nodes/file/symbol 이 없어 화면 이동 없이 설명만 표시됩니다.`);
+          }
+        });
+      });
+    }
+  }
+
   return {
     valid: errors.length === 0,
     errors,
@@ -261,7 +332,8 @@ export function validateArchitecture(data) {
       owners: ownerIds.size,
       views: viewIds.size,
       nodes: nodeIds.size,
-      symbols: Object.keys(symbols).length
+      symbols: Object.keys(symbols).length,
+      tours: tourCount
     }
   };
 }

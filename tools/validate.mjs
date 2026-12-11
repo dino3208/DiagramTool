@@ -29,7 +29,7 @@ try {
 const result = validateArchitecture(data);
 
 console.log(`검증 대상: ${targetPath}`);
-console.log(`- Owners: ${result.stats.owners}, Views: ${result.stats.views}, Nodes: ${result.stats.nodes}, Symbols: ${result.stats.symbols}`);
+console.log(`- Owners: ${result.stats.owners}, Views: ${result.stats.views}, Nodes: ${result.stats.nodes}, Symbols: ${result.stats.symbols}, Tours: ${result.stats.tours ?? 0}`);
 
 if (result.warnings.length) {
   console.log(`\n[WARN] ${result.warnings.length}건:`);

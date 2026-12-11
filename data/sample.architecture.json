@@ -479,5 +479,171 @@
       ],
       "related": ["OrderCreatedEvent", "OrderConfirmedEvent"]
     }
+  },
+  "tours": [
+    {
+      "id": "order-create-flow",
+      "title": "주문 생성 흐름",
+      "description": "버튼 한 번이 주문 확정 이벤트가 되기까지",
+      "steps": [
+        {
+          "title": "주문 한 건의 여정",
+          "view": "overview",
+          "nodes": [
+            "WEB",
+            "GW",
+            "ORD"
+          ],
+          "text": "사용자가 결제 버튼을 누르면 요청은 게이트웨이를 지나 Order Service에 도착합니다."
+        },
+        {
+          "title": "같은 주문은, 한 번만",
+          "symbol": "useCheckout",
+          "lines": [
+            18,
+            24
+          ],
+          "marks": [
+            "randomUUID",
+            "Idempotency-Key"
+          ],
+          "text": "클라이언트는 결제 시도마다 고유한 멱등성 키를 만듭니다. 버튼을 두 번 눌러도 주문은 하나입니다."
+        },
+        {
+          "title": "먼저, 중복을 걸러냅니다",
+          "file": "services/order/src/order.service.ts",
+          "line": 48,
+          "lines": [
+            48,
+            52
+          ],
+          "marks": [
+            "findByKey",
+            "Pending"
+          ],
+          "text": "같은 키로 이미 만든 주문이 있으면 그대로 돌려줍니다. 처음 보는 키라면 Pending 상태로 저장합니다."
+        },
+        {
+          "title": "세 단계의 파이프라인",
+          "view": "checkout",
+          "nodes": [
+            "ORD2",
+            "INV2",
+            "PAY2"
+          ],
+          "text": "주문은 재고 선점과 결제 승인을 차례로 통과해야 확정됩니다."
+        },
+        {
+          "title": "재고부터 잡아 둡니다",
+          "file": "services/order/src/order.service.ts",
+          "line": 54,
+          "lines": [
+            54,
+            58
+          ],
+          "marks": [
+            "reserveStock",
+            "HOLD_TTL_SEC"
+          ],
+          "text": "결제가 끝나기 전에 다른 주문이 재고를 가져가지 않도록 5분짜리 홀드를 겁니다."
+        },
+        {
+          "title": "락과 TTL, 과잉 판매 없이",
+          "symbol": "reserveStock",
+          "lines": [
+            43,
+            48
+          ],
+          "marks": [
+            "withLock",
+            "ttl"
+          ],
+          "text": "SKU마다 분산 락을 잡고 남은 수량을 확인한 뒤 TTL 키로 홀드합니다. 시간이 지나면 홀드는 저절로 풀립니다."
+        },
+        {
+          "title": "실패하면, 되돌립니다",
+          "file": "services/order/src/order.service.ts",
+          "line": 60,
+          "lines": [
+            60,
+            65
+          ],
+          "marks": [
+            "capturePayment",
+            "releaseStock"
+          ],
+          "text": "PG 승인이 실패하면 잡아 둔 재고를 풀고 주문을 취소합니다. 어느 단계에서 멈춰도 데이터는 일관됩니다."
+        },
+        {
+          "title": "그리고, 모두에게 알립니다",
+          "file": "services/order/src/order.service.ts",
+          "line": 67,
+          "lines": [
+            67,
+            69
+          ],
+          "marks": [
+            "publishEvent",
+            "markConfirmed"
+          ],
+          "text": "승인이 끝나면 OrderCreatedEvent를 발행하고 주문을 Confirmed로 바꿉니다."
+        },
+        {
+          "title": "화면까지, 실시간으로",
+          "view": "overview",
+          "nodes": [
+            "ORD",
+            "BUS",
+            "GW",
+            "WEB"
+          ],
+          "text": "이벤트 버스가 게이트웨이로 상태를 밀어 주고, 사용자는 새로고침 없이 결과를 봅니다."
+        }
+      ]
+    }
+  ],
+  "codeIndex": {
+    "files": {
+      "apps/web/src/features/checkout/useCheckout.ts": {
+        "imports": [],
+        "importedBy": [],
+        "code": "import { useCallback, useRef, useState } from 'react';\nimport { api } from '../../lib/api';\nimport { subscribeOrderStatus } from '../../lib/sse';\nimport type { OrderDto } from './types';\n\n/**\n * Checkout hook.\n * - Issues one Idempotency-Key per checkout attempt\n * - Opens an SSE stream after the order is accepted\n */\nconst ORDER_ENDPOINT = '/orders';\nconst STATUS_TOPIC = 'order-status';\n\nexport function useCheckout(cartId: string): { submit: () => Promise<OrderDto>; isPending: boolean } {\n  const [isPending, setPending] = useState(false);\n  const keyRef = useRef<string | null>(null);\n\n  const submit = useCallback(async () => {\n    if (!keyRef.current) keyRef.current = crypto.randomUUID();\n    setPending(true);\n    try {\n      const order = await api.post<OrderDto>(ORDER_ENDPOINT, { cartId }, {\n        headers: { 'Idempotency-Key': keyRef.current }\n      });\n      subscribeOrderStatus(STATUS_TOPIC, order.id);\n      return order;\n    } finally {\n      setPending(false);\n    }\n  }, [cartId]);\n\n  return { submit, isPending };\n}\n"
+      },
+      "services/order/src/dto/create-order.dto.ts": {
+        "imports": [],
+        "importedBy": [],
+        "code": "import type { OrderItemDto } from './order-item.dto';\n\n// Request body for POST /orders\n\nexport interface CreateOrderDto { userId: string; items: OrderItemDto[]; idempotencyKey: string; }\n\nexport function isCreateOrderDto(value: unknown): value is CreateOrderDto {\n  const v = value as CreateOrderDto;\n  return !!v && typeof v.userId === 'string' && Array.isArray(v.items) && typeof v.idempotencyKey === 'string';\n}\n"
+      },
+      "services/order/src/order.service.ts": {
+        "imports": [],
+        "importedBy": [],
+        "code": "import { Injectable, ConflictException } from '@nestjs/common';\nimport { OrderRepository } from './order.repository';\nimport { InventoryService } from '../../inventory/src/inventory.service';\nimport { PaymentAdapter } from '../../payment/src/payment.adapter';\nimport { publishEvent } from '../../../libs/messaging/src/event-bus';\nimport type { CreateOrderDto } from './dto/create-order.dto';\nimport type { OrderCreatedEvent } from '../../../libs/messaging/src/events/order.events';\nimport type { IOrderService, OrderState } from './order.types';\n\n/**\n * Order lifecycle\n *   Pending -> Reserved -> Confirmed\n *                      \\-> Cancelled (compensation)\n *\n * Events are written to the outbox in the same transaction\n * and relayed to the event bus asynchronously.\n */\nconst ORDER_TOPIC = 'order.created';\nconst HOLD_TTL_SEC = 300;\n\n@Injectable()\nexport class OrderService implements IOrderService {\n  constructor(\n    private readonly orders: OrderRepository,\n    private readonly inventory: InventoryService,\n    private readonly payments: PaymentAdapter\n  ) {}\n\n  async findByKey(idempotencyKey: string): Promise<OrderState | null> {\n    return this.orders.findOne({ idempotencyKey });\n  }\n\n  private total(dto: CreateOrderDto): number {\n    return dto.items.reduce((sum, it) => sum + it.price * it.qty, 0);\n  }\n\n  private async markCancelled(orderId: string, reason: string): Promise<void> {\n    await this.orders.update(orderId, { status: 'Cancelled', reason });\n  }\n\n  private async markConfirmed(orderId: string): Promise<OrderState> {\n    return this.orders.update(orderId, { status: 'Confirmed' });\n  }\n\n  // ---- main flow --------------------------------------------------------\n  // dedupe -> hold stock -> capture payment -> publish event\n\n  async createOrder(dto: CreateOrderDto): Promise<OrderState> {\n    const existing = await this.findByKey(dto.idempotencyKey);\n    if (existing) return existing;\n\n    const order = await this.orders.insert({ ...dto, status: 'Pending' });\n\n    const held = await this.inventory.reserveStock(order.id, dto.items, HOLD_TTL_SEC);\n    if (!held) {\n      await this.markCancelled(order.id, 'OUT_OF_STOCK');\n      throw new ConflictException('재고가 부족합니다.');\n    }\n\n    const paid = await this.payments.capturePayment(order.id, this.total(dto));\n    if (!paid.ok) {\n      await this.inventory.releaseStock(order.id);\n      await this.markCancelled(order.id, 'PAYMENT_FAILED');\n      throw new ConflictException('결제 승인에 실패했습니다.');\n    }\n\n    const event: OrderCreatedEvent = { orderId: order.id, userId: dto.userId, occurredAt: new Date().toISOString() };\n    await publishEvent(ORDER_TOPIC, event);\n    return this.markConfirmed(order.id);\n  }\n}\n"
+      },
+      "services/inventory/src/inventory.service.ts": {
+        "imports": [],
+        "importedBy": [],
+        "code": "import { Injectable } from '@nestjs/common';\nimport { RedisClient } from '../../../libs/redis';\nimport type { OrderItemDto } from '../../order/src/dto/order-item.dto';\n\n/**\n * Inventory holds\n *\n * reserveStock places a TTL key per SKU so concurrent orders\n * cannot oversell. releaseStock removes the holds when payment fails.\n */\nconst HOLD_PREFIX = 'stock:hold:';\nconst LOCK_PREFIX = 'stock:lock:';\nfunction holdKey(sku: string, orderId: string): string {\n  return `${HOLD_PREFIX}${sku}:${orderId}`;\n}\n\n@Injectable()\nexport class InventoryService {\n  constructor(private readonly redis: RedisClient) {}\n\n  private async available(sku: string): Promise<number> {\n    const [stock, held] = await Promise.all([\n      this.redis.get(`stock:${sku}`),\n      this.redis.count(`${HOLD_PREFIX}${sku}:*`)\n    ]);\n    return Number(stock || 0) - held;\n  }\n\n  private async withLock<T>(sku: string, fn: () => Promise<T>): Promise<T> {\n    const lock = await this.redis.lock(`${LOCK_PREFIX}${sku}`, 2000);\n    try {\n      return await fn();\n    } finally {\n      await lock.release();\n    }\n  }\n\n  // ---- holds ------------------------------------------------------------\n  // Hold every SKU in the order, or none of them.\n\n  async reserveStock(orderId: string, items: OrderItemDto[], ttlSec = 300): Promise<boolean> {\n    const placed: string[] = [];\n    for (const item of items) {\n      const ok = await this.withLock(item.sku, async () => {\n        if ((await this.available(item.sku)) < item.qty) return false;\n        await this.redis.set(holdKey(item.sku, orderId), item.qty, { ttl: ttlSec });\n        return true;\n      });\n      if (!ok) {\n        await Promise.all(placed.map((key) => this.redis.del(key)));\n        return false;\n      }\n      placed.push(holdKey(item.sku, orderId));\n    }\n    await this.redis.set(`order:holds:${orderId}`, JSON.stringify(placed), { ttl: ttlSec });\n    return true;\n  }\n\n  // Called after the PG confirms payment:\n  // holds become permanent sales.\n  async commitStock(orderId: string): Promise<void> {\n    const raw = await this.redis.get(`order:holds:${orderId}`);\n    const keys: string[] = raw ? JSON.parse(raw) : [];\n    await Promise.all(keys.map((key) => this.redis.persistAsSale(key)));\n  }\n\n  // ---- compensation -----------------------------------------------------\n\n  async releaseStock(orderId: string): Promise<void> {\n    const raw = await this.redis.get(`order:holds:${orderId}`);\n    const keys: string[] = raw ? JSON.parse(raw) : [];\n    await Promise.all(keys.map((key) => this.redis.del(key)));\n    await this.redis.del(`order:holds:${orderId}`);\n  }\n}\n"
+      },
+      "services/payment/src/payment.interface.ts": {
+        "imports": [],
+        "importedBy": [],
+        "code": "import type { CaptureReq, CaptureRes } from './payment.types';\n\nexport interface IPaymentGateway { capture(req: CaptureReq): Promise<CaptureRes>; }\n"
+      },
+      "services/payment/src/payment.adapter.ts": {
+        "imports": [],
+        "importedBy": [],
+        "code": "import { Injectable } from '@nestjs/common';\nimport { createHmac } from 'node:crypto';\nimport { PgClient } from './pg.client';\nimport type { IPaymentGateway } from './payment.interface';\nimport type { CaptureReq, CaptureRes, PaymentResult } from './payment.types';\n\n/**\n * Wraps the external PG approval API.\n * Webhook signatures are verified with HMAC-SHA256.\n */\nconst CAPTURE_TIMEOUT_MS = 8000;\nconst WEBHOOK_SECRET = process.env.PG_WEBHOOK_SECRET ?? '';\n\n@Injectable()\nexport class PaymentAdapter implements IPaymentGateway {\n  constructor(private readonly pg: PgClient) {}\n\n  async capture(req: CaptureReq): Promise<CaptureRes> {\n    return this.pg.post('/v1/payments/capture', req, { timeout: CAPTURE_TIMEOUT_MS });\n  }\n\n  verifyWebhook(body: string, signature: string): boolean {\n    const expected = createHmac('sha256', WEBHOOK_SECRET).update(body).digest('hex');\n    return expected === signature;\n  }\n\n  private toResult(res: CaptureRes): PaymentResult {\n    return { ok: res.status === 'APPROVED', approvalId: res.approvalId, reason: res.message };\n  }\n\n  // ---- order flow entry -------------------------------------------------\n  // Never throws: failures come back as { ok: false }.\n\n  async capturePayment(orderId: string, amount: number): Promise<PaymentResult> {\n    try {\n      const res = await this.capture({ orderId, amount, currency: 'KRW' });\n      return this.toResult(res);\n    } catch (err) {\n      return { ok: false, approvalId: null, reason: (err as Error).message };\n    }\n  }\n}\n"
+      },
+      "libs/messaging/src/events/order.events.ts": {
+        "imports": [],
+        "importedBy": [],
+        "code": "/**\n * Order domain events\n * Published on the event bus and fanned out to the gateway (SSE)\n * and the recommender.\n */\n\n// Raised once an order passes stock and payment checks\nexport interface OrderCreatedEvent { orderId: string; userId: string; occurredAt: string; }\n\nexport const ORDER_CREATED = 'order.created';\n\n/**\n * Raised when the PG confirms the capture.\n */\n\nexport interface OrderConfirmedEvent { orderId: string; paidAmount: number; confirmedAt: string; }\n\nexport const ORDER_CONFIRMED = 'order.confirmed';\n"
+      },
+      "libs/messaging/src/event-bus.ts": {
+        "imports": [],
+        "importedBy": [],
+        "code": "import { Kafka, Producer } from 'kafkajs';\n\n/**\n * Thin wrapper over the message broker.\n * Each topic maps to one domain event type.\n */\nconst kafka = new Kafka({ clientId: 'commerce', brokers: (process.env.BROKERS ?? '').split(',') });\nlet producer: Producer | null = null;\n\nasync function getProducer(): Promise<Producer> {\n  if (!producer) {\n    producer = kafka.producer({ idempotent: true });\n    await producer.connect();\n  }\n  return producer;\n}\n\nfunction serialize<T>(payload: T): string {\n  return JSON.stringify({ payload, publishedAt: Date.now() });\n}\n\nexport async function disconnect(): Promise<void> {\n  await producer?.disconnect();\n  producer = null;\n}\n\n// ---- publish ------------------------------------------------------------\n\nexport async function publishEvent<T>(topic: string, payload: T): Promise<void> {\n  const p = await getProducer();\n  await p.send({ topic, messages: [{ value: serialize(payload) }] });\n}\n"
+      }
+    }
   }
 }
