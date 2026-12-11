@@ -2755,3 +2755,12 @@ button.action-btn.tour-make.busy { color: var(--accent-text); border-color: rgba
 .ce-mid-nav { min-width: 0; flex: 1 1 220px; }
 .ce-active-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ce-mid-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* Tour diagram bleeds to the right screen edge with soft edges instead of a hard clip.
+   --ks-bleed is read by TourStage._cameraTo so focus nodes stay inside the unbled area. */
+.ks-diagram-host {
+  --ks-bleed: 48px;
+  right: calc(-1 * var(--ks-bleed));
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 7%, #000 96%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 7%, #000 96%, transparent 100%);
+}

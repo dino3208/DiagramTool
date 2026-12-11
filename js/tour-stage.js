@@ -737,7 +737,10 @@ export class TourStage {
       maxX = Math.max(maxX, r.right - svgRect.left);
       maxY = Math.max(maxY, r.bottom - svgRect.top);
     });
-    const W = svgRect.width;
+    // The host bleeds past the visual column on the right (CSS --ks-bleed); frame within the unbled part.
+    const host = this.viewerEl.closest('.ks-diagram-host');
+    const bleed = host ? parseFloat(getComputedStyle(host).getPropertyValue('--ks-bleed')) || 0 : 0;
+    const W = svgRect.width - bleed;
     const H = svgRect.height;
     const bw = Math.max(1, maxX - minX);
     const bh = Math.max(1, maxY - minY);
