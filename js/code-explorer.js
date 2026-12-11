@@ -922,8 +922,8 @@ export class CodeExplorerController {
       });
     };
 
-    bindHorizontal(this.els.splitLeft, this.els.treePane, 'left', 150, 0.4, '240px');
-    bindHorizontal(this.els.splitRight, this.els.codePane, 'right', 220, 0.65, '38%');
+    bindHorizontal(this.els.splitLeft, this.els.treePane, 'left', 150, 0.4, '');
+    bindHorizontal(this.els.splitRight, this.els.codePane, 'right', 220, 0.65, '');
 
     const hHandle = this.els.splitMidH;
     const gWrap = this.els.graphWrap;
@@ -1847,7 +1847,8 @@ export class CodeExplorerController {
     this.activeLine = targetLine;
     this._expandAncestors(filePath);
     this._syncNavButtons();
-    this.els.activePath.textContent = filePath;
+    this.els.activePath.replaceChildren(Object.assign(document.createElement('bdi'), { textContent: filePath }));
+    this.els.activePath.title = filePath;
     this.els.copyPathBtn.hidden = false;
 
     const entry = this.filesMap.get(filePath);
@@ -1872,9 +1873,9 @@ export class CodeExplorerController {
     this.graphNodeActions = new Map();
     const lines = [
       'flowchart LR',
-      '    classDef ce_cur fill:#2d2612,stroke:#facc15,stroke-width:2px,color:#fef08a',
-      '    classDef ce_in fill:#152538,stroke:#38bdf8,stroke-width:1.5px,color:#e0f2fe',
-      '    classDef ce_out fill:#142b25,stroke:#10b981,stroke-width:1.5px,color:#d1fae5'
+      '    classDef ce_cur fill:#0d2240,stroke:#0a84ff,stroke-width:2px,color:#e6f1ff',
+      '    classDef ce_in fill:#0f2530,stroke:#64d2ff,stroke-width:1.5px,color:#e0f7ff',
+      '    classDef ce_out fill:#2a2508,stroke:#ffd60a,stroke-width:1.5px,color:#fff6cc'
     ];
 
     const curDirShort = entry.dir === '(root)' ? 'root' : entry.dir.split('/').slice(-2).join('/');
@@ -1915,7 +1916,7 @@ export class CodeExplorerController {
     this.graphNodeActions = new Map();
     const lines = [
       'flowchart LR',
-      '    classDef ce_cur fill:#2d2612,stroke:#facc15,stroke-width:2px,color:#fef08a',
+      '    classDef ce_cur fill:#0d2240,stroke:#0a84ff,stroke-width:2px,color:#e6f1ff',
       '    classDef ce_cls fill:#142b25,stroke:#4ec9b0,stroke-width:1.5px,color:#d1fae5',
       '    classDef ce_fn fill:#1b263b,stroke:#60a5fa,stroke-width:1.5px,color:#dbeafe',
       '    classDef ce_prop fill:#251f33,stroke:#a855f7,stroke-width:1.5px,color:#ede9fe'
@@ -1969,9 +1970,9 @@ export class CodeExplorerController {
     this.graphNodeActions = new Map();
     const lines = [
       'flowchart LR',
-      '    classDef ce_cur fill:#2d2612,stroke:#facc15,stroke-width:2px,color:#fef08a',
-      '    classDef ce_in fill:#152538,stroke:#38bdf8,stroke-width:1.5px,color:#e0f2fe',
-      '    classDef ce_out fill:#142b25,stroke:#10b981,stroke-width:1.5px,color:#d1fae5'
+      '    classDef ce_cur fill:#0d2240,stroke:#0a84ff,stroke-width:2px,color:#e6f1ff',
+      '    classDef ce_in fill:#0f2530,stroke:#64d2ff,stroke-width:1.5px,color:#e0f7ff',
+      '    classDef ce_out fill:#2a2508,stroke:#ffd60a,stroke-width:1.5px,color:#fff6cc'
     ];
 
     const targetSym = entry.symbols.find((s) => s.name === this.activeSymbolName) || entry.symbols[0];

@@ -551,7 +551,9 @@ export class DetailPanelController {
 
           const fileEl = document.createElement('span');
           fileEl.className = 'dp-source-file';
-          fileEl.textContent = sym.file || sym.snippet?.file || '';
+          const filePath = sym.file || sym.snippet?.file || '';
+          fileEl.appendChild(Object.assign(document.createElement('bdi'), { textContent: filePath }));
+          if (filePath) fileEl.title = filePath;
 
           row.appendChild(symEl);
           row.appendChild(fileEl);

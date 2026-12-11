@@ -535,6 +535,8 @@ function loadArchitectureData(data, { persist = true, workspaceMode = null, view
   document.title = titleWithRev;
   els.appTitle.textContent = titleWithRev;
   els.appSubtitle.textContent = meta.subtitle || '상단 탭으로 흐름 전환 · 박스 클릭 시 상세/흐름 보기 · 휠 확대/드래그/더블클릭 초기화';
+  els.appTitle.title = els.appTitle.textContent;
+  els.appSubtitle.title = els.appSubtitle.textContent;
 
   const pendingEnabled = meta.pendingToggle?.enabled !== false && state.registry.hasAnyPending();
   els.btnHidePending.style.display = pendingEnabled ? '' : 'none';

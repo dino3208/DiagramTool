@@ -217,6 +217,7 @@ export class TourStage {
         seg.className = 'ks-seg';
         seg.dataset.ctl = 'goto';
         seg.dataset.step = String(i);
+        seg.setAttribute('aria-label', `${i + 1}단계로 이동`);
         seg.innerHTML = '<span class="ks-seg-fill"></span>';
         this.segmentsEl.appendChild(seg);
       }

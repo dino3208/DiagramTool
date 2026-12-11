@@ -24,10 +24,12 @@ The UI follows a dark product-tool tone in the Linear and VS Code family, applie
 | `--text-1` | `#ececf1` | primary text |
 | `--text-2` | `#b4b6be` | secondary text |
 | `--text-3` | `#8b8e98` | tertiary, meta |
-| `--text-4` | `#5d606a` | disabled, line numbers |
+| `--text-4` | `#6b6e78` | disabled, line numbers (never body copy) |
 | `--accent` | `#0a84ff` | primary action, focus, selection |
 | `--accent-hover` | `#3d9bff` | primary hover |
 | `--accent-text` | `#6cb6ff` | accent-colored text on dark |
+| `--accent-fill` | `#0071e3` | filled buttons and badges with white text (4.7:1) |
+| `--accent-fill-hover` | `#0a7ae8` | filled hover |
 | `--accent-soft` | `rgba(10,132,255,0.14)` | selected background |
 | `--flow-in` | `#64d2ff` | incoming flow (data) |
 | `--flow-out` | `#ffd60a` | outgoing flow, selection on canvas (data) |
