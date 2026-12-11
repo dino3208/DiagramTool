@@ -984,6 +984,7 @@ async function boot() {
 window.__ARCH_VIEWER__ = {
   loadArchitectureData,
   getCurrentData: () => state.data,
+  startTour: (tourId) => state.tourPlayer?.start(tourId),
   resetToSample,
   showStatus
 };

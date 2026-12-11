@@ -2718,3 +2718,5 @@ mark.ks-mark.drawn::after { transform: scaleX(1); }
 .ks-return { transition: background 0.2s, transform 0.42s var(--spring); }
 .ks-return:active { transform: scale(0.96); transition-duration: 0.08s; }
 .ks-exit:active { transform: scale(0.94); }
+.tour-launch-wrap { display: inline-flex; gap: 6px; }
+button.action-btn.tour-make.busy { color: var(--accent-text); border-color: rgba(10, 132, 255, 0.45); font-variant-numeric: tabular-nums; }

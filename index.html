@@ -43,6 +43,12 @@
           <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
           <span>코드 투어</span>
         </button>
+        <!-- STUDIO:START -->
+        <button type="button" class="action-btn tour-make" id="btnMakeTour" hidden title="열린 JSON의 다이어그램과 코드로 AI가 단계별 투어를 만듭니다 (저장된 API 키 사용)">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span id="btnMakeTourLabel">투어 만들기</span>
+        </button>
+        <!-- STUDIO:END -->
       </div>
       <div class="export-dropdown" id="exportMenuWrap">
         <button type="button" class="action-btn" id="btnExportMenu" aria-haspopup="menu" aria-expanded="false" title="PNG · SVG · Mermaid 코드 내보내기">이미지 <span class="caret" aria-hidden="true"></span></button>
@@ -59,6 +65,7 @@
           <button type="button" class="export-menu-item" id="btnSaveJson" role="menuitem">JSON 저장<span class="menu-hint">코드 인덱스 포함</span></button>
           <!-- STUDIO:START -->
           <button type="button" class="export-menu-item" id="btnOpenUrl" role="menuitem">GitHub / URL 불러오기<span class="menu-hint">owner/repo 또는 Raw JSON</span></button>
+          <button type="button" class="export-menu-item" id="btnMakeTourMenu" role="menuitem">AI 투어 만들기<span class="menu-hint">현재 JSON에 투어 추가</span></button>
           <div class="menu-sep" role="separator"></div>
           <button type="button" class="export-menu-item" id="btnExportHtml" role="menuitem">HTML 내보내기<span class="menu-hint">서버 없이 여는 단일 파일</span></button>
           <!-- STUDIO:END -->

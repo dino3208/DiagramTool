@@ -71,6 +71,52 @@ export function buildExplainPrompt(payload) {
   ].join('\n');
 }
 
+export const TOUR_SYSTEM_PROMPT = `You write step-by-step code tours for DiagramTool, a viewer that plays a tour like an Apple keynote: one short headline and one or two sentences per step, while the screen moves between diagram boxes and highlighted code lines.
+
+Return ONLY a JSON object: { "tours": [ ... ] }. No markdown, no code fences, no commentary.
+
+TOUR SHAPE:
+{ "id": "kebab-case-id", "title": "짧은 한국어 제목", "description": "한 문장", "steps": [ STEP, ... ] }
+
+STEP SHAPE (text is required; pick EITHER a diagram step OR a code step):
+- Diagram step: { "title", "text", "view": "<view id>", "nodes": ["<node id>", ...] }
+- Code step:    { "title", "text", "symbol": "<symbol name>" OR "file": "<path>", "lines": [start, end], "marks": ["token", ...] }
+
+RULES:
+- Write 1 to 2 tours that follow the most important end-to-end flows (for example a request from entry point to storage). 6 to 10 steps each.
+- Alternate diagram and code steps: show where we are on the diagram, then open the code that does the work.
+- "title": Korean keynote headline, at most 16 characters, like "같은 주문은, 한 번만" or "실패하면, 되돌립니다". No trailing period.
+- "text": Korean, 1 to 2 short sentences explaining what happens and why it matters. Wrap identifiers in backticks.
+- Use ONLY view ids, node ids, symbol names, file paths and line numbers that appear in the provided context. Never invent them.
+- "lines": an inclusive range of 3 to 9 lines taken from the numbered source excerpts, pointing at the exact code being explained.
+- "marks": 1 to 3 short tokens copied verbatim from inside those lines (function names, keys, keywords worth underlining).
+- First step: a diagram step that frames the whole flow. Last step: a short wrap-up that ties the flow together.`;
+
+export function buildTourPrompt(payload) {
+  const ctx = payload.context && typeof payload.context === 'object' ? payload.context : {};
+  const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const out = [`PROJECT: ${clip(ctx.title, 200)}`, ''];
+  out.push('VIEWS (id: label -> node ids on that view):');
+  for (const v of list(ctx.views, 12)) {
+    out.push(`- ${clip(v.id, 80)}: ${clip(v.label, 120)} -> ${list(v.nodeIds, 60).map((n) => clip(n, 60)).join(', ')}`);
+    for (const e of list(v.edges, 60)) out.push(`    edge: ${clip(e, 200)}`);
+  }
+  out.push('', 'NODES (id: title | path | summary):');
+  for (const n of list(ctx.nodes, 80)) out.push(`- ${clip(n.id, 60)}: ${clip(n.title, 120)} | ${clip(n.path, 160)} | ${clip(n.summary, 300)}`);
+  out.push('', 'SYMBOLS (name [kind] file:line — signature — notes):');
+  for (const s of list(ctx.symbols, 120)) out.push(`- ${clip(s.name, 80)} [${clip(s.kind, 40)}] ${clip(s.file, 200)} — ${clip(s.sig, 240)} — ${clip(s.how, 300)}`);
+  out.push('', 'SOURCE EXCERPTS (numbered "line| code"):');
+  let budget = 70000;
+  for (const f of list(ctx.files, 40)) {
+    const body = clip(f.code, Math.max(0, Math.min(12000, budget)));
+    if (!body) break;
+    budget -= body.length;
+    out.push(`=== ${clip(f.path, 200)}`, body, '');
+  }
+  out.push('Write the tours JSON now.');
+  return out.join('\n');
+}
+
 export function validateEndpointUrl(rawUrl) {
   let parsed;
   try {
@@ -417,8 +463,9 @@ export default async function handler(req, res) {
   });
 
   const isExplain = payload.mode === 'explain';
-  const userPrompt = isExplain ? buildExplainPrompt(payload) : buildUserPrompt(payload);
-  const systemPrompt = isExplain ? EXPLAIN_SYSTEM_PROMPT : SYSTEM_PROMPT;
+  const isTour = payload.mode === 'tour';
+  const userPrompt = isExplain ? buildExplainPrompt(payload) : isTour ? buildTourPrompt(payload) : buildUserPrompt(payload);
+  const systemPrompt = isExplain ? EXPLAIN_SYSTEM_PROMPT : isTour ? TOUR_SYSTEM_PROMPT : SYSTEM_PROMPT;
   const jsonMode = !isExplain;
 
   try {
@@ -470,7 +517,7 @@ export default async function handler(req, res) {
         res
       });
     } else if (provider === 'anthropic') {
-      await streamAnthropic({ apiKey, model, userPrompt, systemPrompt, maxTokens: isExplain ? 1024 : 16384, res });
+      await streamAnthropic({ apiKey, model, userPrompt, systemPrompt, maxTokens: isExplain ? 1024 : isTour ? 8192 : 16384, res });
     } else if (provider === 'gemini') {
       await streamGemini({ apiKey, model, userPrompt, systemPrompt, jsonMode, res });
     } else {

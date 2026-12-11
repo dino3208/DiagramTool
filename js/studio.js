@@ -18,6 +18,8 @@ import {
   deleteFolderHandle
 } from './folder-store.js';
 import { normalizeArchitectureUrl } from './url-loader.js';
+import { buildTourContext, parseToursResponse } from './tour-generator.js';
+import { validateArchitecture } from './shared/validator.js';
 
 /**
  * Studio bootstrapper (excluded when exporting standalone viewer HTML).
@@ -391,16 +393,15 @@ async function applyLinkedFolderScan(scanResult, { silentPrefix = '✓ 코드 �
   }
 }
 
-// Tour detour explanations: reuse the generator's saved BYOK model/key, never persisted server-side.
-window.__ARCH_TOUR_EXPLAIN_READY__ = () => !!getSavedAiConfig();
-window.__ARCH_TOUR_EXPLAIN__ = async (context, { signal, onChunk } = {}) => {
+// Tour AI calls (detour explanations, tour generation) reuse the generator's saved BYOK model/key; never persisted server-side.
+async function streamTourAi(mode, context, { signal, onChunk } = {}) {
   const cfg = getSavedAiConfig();
-  if (!cfg) throw new Error('저장된 AI 키가 없습니다. 새 다이어그램 > AI 설정에서 키를 먼저 등록하세요.');
+  if (!cfg) throw new Error('저장된 AI 키가 없습니다. 새 다이어그램 > API 키로 자동 생성에서 키를 먼저 등록하세요.');
   const response = await fetch('/api/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      mode: 'explain',
+      mode,
       provider: cfg.provider,
       model: cfg.model,
       apiKey: cfg.apiKey,
@@ -447,13 +448,96 @@ window.__ARCH_TOUR_EXPLAIN__ = async (context, { signal, onChunk } = {}) => {
           text += data.text;
           onChunk?.(data.text);
         } else if (event === 'error') {
-          throw new Error(data.message || 'AI 설명 중 오류가 발생했습니다.');
+          throw new Error(data.message || 'AI 응답 중 오류가 발생했습니다.');
         }
       }
     }
   }
   return text;
-};
+}
+
+window.__ARCH_TOUR_EXPLAIN_READY__ = () => !!getSavedAiConfig();
+window.__ARCH_TOUR_EXPLAIN__ = (context, opts) => streamTourAi('explain', context, opts);
+window.__ARCH_TOUR_GENERATE__ = (context, opts) => streamTourAi('tour', context, opts);
+
+// ── AI 투어 만들기 ─────────────────────────────────────────────
+const btnMakeTour = document.getElementById('btnMakeTour');
+const btnMakeTourLabel = document.getElementById('btnMakeTourLabel');
+const btnMakeTourMenu = document.getElementById('btnMakeTourMenu');
+const btnTourLaunch = document.getElementById('btnTour');
+let tourGenAbort = null;
+
+// Show "투어 만들기" exactly when the open JSON has no tours (the player hides #btnTour then).
+function syncMakeTourButton() {
+  if (!btnMakeTour || !btnTourLaunch) return;
+  const hasData = !!window.__ARCH_VIEWER__?.getCurrentData?.();
+  btnMakeTour.hidden = !hasData || (!btnTourLaunch.hidden && !tourGenAbort);
+}
+if (btnTourLaunch) {
+  new MutationObserver(syncMakeTourButton).observe(btnTourLaunch, { attributes: true, attributeFilter: ['hidden'] });
+}
+
+function setMakeTourBusy(label) {
+  if (!btnMakeTour) return;
+  btnMakeTour.classList.toggle('busy', !!label);
+  if (btnMakeTourLabel) btnMakeTourLabel.textContent = label || '투어 만들기';
+  btnMakeTour.title = label ? '다시 누르면 생성을 취소합니다' : '열린 JSON의 다이어그램과 코드로 AI가 단계별 투어를 만듭니다 (저장된 API 키 사용)';
+}
+
+async function generateTours() {
+  const api = window.__ARCH_VIEWER__;
+  if (tourGenAbort) {
+    tourGenAbort.abort();
+    return;
+  }
+  const data = api?.getCurrentData?.();
+  if (!data) {
+    api?.showStatus('먼저 다이어그램 JSON을 불러오세요', true);
+    return;
+  }
+  if (!getSavedAiConfig()) {
+    api.showStatus('투어를 만들려면 API 키가 필요합니다. 새 다이어그램 > API 키로 자동 생성에서 키를 등록하세요.', true);
+    modal.open();
+    return;
+  }
+
+  tourGenAbort = new AbortController();
+  btnMakeTour.hidden = false;
+  setMakeTourBusy('생성 중');
+  api.showStatus('AI가 투어를 만드는 중입니다...');
+  let received = 0;
+  try {
+    const text = await window.__ARCH_TOUR_GENERATE__(buildTourContext(data), {
+      signal: tourGenAbort.signal,
+      onChunk: (chunk) => {
+        received += chunk.length;
+        setMakeTourBusy(`생성 중 ${(received / 1000).toFixed(1)}k`);
+      }
+    });
+    const tours = parseToursResponse(text, data);
+    const next = { ...data, tours: [...(Array.isArray(data.tours) ? data.tours : []), ...tours] };
+    // Only errors introduced by the new tours count; the open JSON may already carry its own.
+    const baseErrors = new Set(validateArchitecture(data).errors);
+    const added = validateArchitecture(next).errors.filter((e) => !baseErrors.has(e));
+    if (added.length) throw new Error(`생성된 투어가 검증을 통과하지 못했습니다: ${added[0]}`);
+    api.loadArchitectureData(next, { persist: true });
+    const steps = tours.reduce((n, t) => n + t.steps.length, 0);
+    api.showStatus(`투어 ${tours.length}개 (${steps}단계)를 추가했습니다 · 보관하려면 파일 > JSON 저장`);
+    api.startTour?.(tours[0].id);
+  } catch (err) {
+    if (err.name === 'AbortError') api.showStatus('투어 생성을 취소했습니다');
+    else api.showStatus('투어 생성 실패: ' + err.message, true);
+  } finally {
+    tourGenAbort = null;
+    setMakeTourBusy(null);
+    syncMakeTourButton();
+  }
+}
+
+btnMakeTour?.addEventListener('click', generateTours);
+btnMakeTourMenu?.addEventListener('click', generateTours);
+syncMakeTourButton();
+setTimeout(syncMakeTourButton, 1500);
 
 window.__ARCH_LINK_FOLDER__ = async () => {
   const api = window.__ARCH_VIEWER__;
