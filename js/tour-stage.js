@@ -665,9 +665,11 @@ export class TourStage {
     else parent.appendChild(this.viewerEl);
     this.viewerHome = null;
     if (this.panZoom) {
-      this.panZoom.resize();
-      this.panZoom.fit();
-      this.panZoom.center();
+      try {
+        this.panZoom.resize();
+        this.panZoom.fit();
+        this.panZoom.center();
+      } catch { /* instance was replaced by a newer render */ }
     }
   }
 

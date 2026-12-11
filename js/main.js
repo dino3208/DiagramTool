@@ -351,12 +351,49 @@ async function renderView(viewId) {
       registry: state.registry,
       renderSeq: seq
     });
+    if (seq !== state.renderSeq) {
+      // A newer render started while this one was in flight: drop this pan-zoom instance.
+      panZoom?.destroy?.();
+      return;
+    }
     state.currentNodeMap = nodeMap;
     state.panZoom = panZoom;
     refreshVisuals([]);
+    guardCollapsedLabels(viewId, seq);
   } catch (err) {
     showStatus('렌더링 오류: ' + err.message, true);
   }
+}
+
+// Mermaid sizes boxes from measured label text. If the page was not laid out when it
+// rendered (background tab, hidden window), every label measures ~0 and the boxes
+// collapse. Detect that once and render again when the page is visible.
+let collapsedRetryFor = null;
+function guardCollapsedLabels(viewId, seq) {
+  const widths = [...els.viewer.querySelectorAll('g.node')].map((g) => {
+    try { return g.getBBox().width; } catch { return 0; }
+  }).sort((x, y) => x - y);
+  if (!widths.length) return;
+  const median = widths[Math.floor(widths.length / 2)];
+  if (median >= 48) { collapsedRetryFor = null; return; }
+  const key = viewId + ':' + state.currentMermaidCode.length;
+  if (collapsedRetryFor === key) return; // already retried this view once
+  collapsedRetryFor = key;
+  const retry = () => {
+    if (seq !== state.renderSeq || state.currentViewId !== viewId) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => renderView(viewId)));
+  };
+  const ready = () => document.visibilityState === 'visible' && els.viewer.clientWidth > 0;
+  if (ready()) { retry(); return; }
+  const wait = () => {
+    if (!ready()) return;
+    document.removeEventListener('visibilitychange', wait);
+    ro.disconnect();
+    retry();
+  };
+  const ro = new ResizeObserver(wait);
+  ro.observe(els.viewer);
+  document.addEventListener('visibilitychange', wait);
 }
 
 function setWorkspaceMode(mode, { skipAutoRender = false } = {}) {
