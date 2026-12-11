@@ -465,6 +465,7 @@ const btnMakeTour = document.getElementById('btnMakeTour');
 const btnMakeTourLabel = document.getElementById('btnMakeTourLabel');
 const btnMakeTourMenu = document.getElementById('btnMakeTourMenu');
 const btnTourLaunch = document.getElementById('btnTour');
+const generateModalEl = document.getElementById('generateModal');
 let tourGenAbort = null;
 
 // Show "투어 만들기" exactly when the open JSON has no tours (the player hides #btnTour then).
@@ -961,6 +962,12 @@ if (remoteUrlInput) {
     }
   });
 }
+// Esc closes whichever studio dialog is open (focus may be anywhere, not only in an input).
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (urlLoadModal && !urlLoadModal.hidden) closeUrlModal();
+  else if (generateModalEl && !generateModalEl.hidden) modal.close();
+});
 if (urlLoadModal) {
   urlLoadModal.addEventListener('click', (e) => {
     if (e.target === urlLoadModal) closeUrlModal();

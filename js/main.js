@@ -305,7 +305,17 @@ function syncResetSampleButton() {
   els.btnResetSample.hidden = !show;
 }
 
+// Canvas hints show briefly, then fade so they never cover the diagram for long.
+const HINT_VISIBLE_MS = 5000;
+function flashHint(el) {
+  if (!el) return;
+  clearTimeout(el._fadeTimer);
+  el.classList.remove('is-faded');
+  el._fadeTimer = setTimeout(() => el.classList.add('is-faded'), HINT_VISIBLE_MS);
+}
+
 async function renderView(viewId) {
+  flashHint(document.getElementById('hintPill'));
   const view = state.viewsById.get(viewId);
   if (!view) return;
 
@@ -624,6 +634,7 @@ function bindEvents() {
   let pointerDownState = null;
 
   els.viewer.addEventListener('pointerdown', (e) => {
+    document.getElementById('hintPill')?.classList.add('is-faded');
     const targetEl = e.target && e.target.closest ? e.target : (e.target && e.target.parentElement);
     const nodeGroup = targetEl ? targetEl.closest('g.node, g[data-id]') : null;
     pointerDownState = nodeGroup ? { x: e.clientX, y: e.clientY, node: nodeGroup } : null;

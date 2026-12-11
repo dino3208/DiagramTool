@@ -1474,3 +1474,25 @@ button.action-btn:disabled {
   font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 6px;
 }
 .studio-modal-footer { background: transparent; border-top-color: var(--line-1); padding: 14px 22px; }
+
+/* ── Audit pass 2: model chooser ───────────────────────────────────────── */
+.studio-tier-badge,
+.studio-tier-badge.paid-pro,
+.studio-tier-badge.paid-fast,
+.studio-tier-badge.free,
+.studio-tier-badge.manual,
+.studio-tier-badge.custom,
+.studio-tier-badge.noai {
+  background: var(--surface-3); border: none; color: var(--text-2);
+  font-size: 11px; font-weight: 500; padding: 1px 7px; border-radius: 6px;
+}
+.studio-model-option {
+  background: transparent; border: 1px solid var(--line-1); border-radius: 10px;
+  transition: background 0.12s, border-color 0.12s, transform 0.32s var(--spring);
+}
+.studio-model-option:hover { background: var(--surface-2); border-color: var(--line-2); }
+.studio-model-option.selected { background: var(--accent-soft); border-color: rgba(10, 132, 255, 0.5); }
+.studio-model-option:active { transform: scale(0.985); }
+.studio-model-option input { accent-color: var(--accent); }
+.studio-quick-pill { background: var(--surface-3); border: none; color: var(--text-2); font-weight: 500; }
+.studio-quick-pill:hover { background: #2b3039; color: var(--text-1); }

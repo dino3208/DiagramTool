@@ -116,7 +116,7 @@ export class CodeExplorerController {
 
         <div class="ce-graph-wrap" data-ce="graphWrap">
           <div class="ce-graph-canvas" data-ce="graphCanvas"></div>
-          <div class="ce-graph-hint" data-ce="graphHint">박스 클릭 시 연결 파일 이동 · 휠 확대/드래그</div>
+          <div class="ce-graph-hint" data-ce="graphHint">박스 클릭: 연결 파일로 이동</div>
           <div class="ce-graph-zoom">
             <button type="button" class="zoom-btn" data-ce="zoomIn" title="확대" aria-label="확대">+</button>
             <button type="button" class="zoom-btn" data-ce="zoomOut" title="축소" aria-label="축소">&minus;</button>
@@ -2110,14 +2110,19 @@ export class CodeExplorerController {
     let code;
     if (this.graphMode === 'symbols') {
       code = this._buildSymbolsMermaid(entry);
-      this.els.graphHint.textContent = '함수·클래스 박스 클릭 시 우측 코드 해당 줄로 이동 · 휠 확대/드래그';
+      this.els.graphHint.textContent = '박스 클릭: 해당 코드 줄로 이동';
     } else if (this.graphMode === 'calls') {
       code = this._buildCallFlowMermaid(entry);
-      this.els.graphHint.textContent = '하단 목록에서 함수를 고르거나 호출 박스를 클릭하면 호출 흐름을 따라 이동합니다';
+      this.els.graphHint.textContent = '목록이나 호출 박스를 눌러 흐름 따라가기';
     } else {
       code = this._buildDepsMermaid(entry);
-      this.els.graphHint.textContent = '연결된 헤더/소스 박스 클릭 시 해당 파일로 이동 · 휠 확대/드래그';
+      this.els.graphHint.textContent = '박스 클릭: 연결 파일로 이동';
     }
+
+    // Show the hint briefly, then fade it so it does not cover the graph.
+    clearTimeout(this._hintTimer);
+    this.els.graphHint.classList.remove('is-faded');
+    this._hintTimer = setTimeout(() => this.els.graphHint.classList.add('is-faded'), 5000);
 
     // Defer rendering if workspace is currently hidden (display:none breaks getBBox)
     if (this.rootEl.hidden) return;
