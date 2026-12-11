@@ -557,8 +557,10 @@ export class TourStage {
     });
 
     codeEl.classList.add('ks-dim');
-    rows.forEach((r) => r.classList.remove('on'));
+    rows.forEach((r) => r.classList.remove('on', 'ks-in'));
     if (seq !== this.sceneSeq || !inRange.length) return;
+    inRange.forEach((r) => r.classList.add('ks-in'));
+    this._fitRange(codeEl, inRange);
 
     // Camera: glide the range to ~42% of the viewport height
     const first = inRange[0];
@@ -583,6 +585,24 @@ export class TourStage {
     await sleep(260 + inRange.length * 45);
     if (seq !== this.sceneSeq) return;
     this._drawMarks(inRange, scene.marks || [], seq);
+  }
+
+  // Highlighted lines must be fully readable: shrink the code font (down to 78%), and if a line
+  // still overflows, wrap only the highlighted lines. Lines outside the range keep their ellipsis.
+  _fitRange(codeEl, inRange) {
+    codeEl.style.setProperty('--ks-fit', '1');
+    codeEl.classList.remove('ks-wrap');
+    const need = Math.max(1, ...inRange.map((r) => {
+      const txt = r.querySelector('.ks-txt');
+      return txt && txt.clientWidth ? txt.scrollWidth / txt.clientWidth : 1;
+    }));
+    if (need <= 1.01) return;
+    codeEl.style.setProperty('--ks-fit', String(Math.max(0.78, 1 / need)));
+    const stillOver = inRange.some((r) => {
+      const txt = r.querySelector('.ks-txt');
+      return txt && txt.scrollWidth > txt.clientWidth + 1;
+    });
+    if (stillOver) codeEl.classList.add('ks-wrap');
   }
 
   _clearMarks() {
