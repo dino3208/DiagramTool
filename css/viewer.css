@@ -2533,6 +2533,9 @@ mark.ks-mark.drawn::after { transform: scaleX(1); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   button:active { transform: none !important; }
+  /* Mermaid sizes foreignObject labels by setting width/height and reading getBBox at once;
+     any transition (even 0.01ms) makes it read the 16384px placeholder and blows up the layout. */
+  svg *, svg *::before, svg *::after { transition: none !important; }
 }
 
 /* ── Design system refresh: detail panel (DESIGN.md) ───────────────────── */

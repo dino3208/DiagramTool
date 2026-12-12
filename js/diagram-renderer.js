@@ -336,24 +336,9 @@ export async function renderRawMermaidSvg(graphId, mermaidCode) {
   return svg;
 }
 
-// Experimental (?render=box): let Mermaid measure labels in a fixed-size, absolutely
-// positioned box instead of as a flex child of <body>, so page layout cannot skew it.
-const ISOLATED_RENDER = new URLSearchParams(location.search).get('render') === 'box';
-let isolatedHost = null;
-function getIsolatedHost() {
-  if (isolatedHost?.isConnected) return isolatedHost;
-  isolatedHost = document.createElement('div');
-  isolatedHost.setAttribute('aria-hidden', 'true');
-  isolatedHost.style.cssText = 'position:absolute;left:-20000px;top:0;width:1600px;height:1000px;overflow:hidden;visibility:hidden;pointer-events:none;font-size:16px;display:block';
-  document.body.appendChild(isolatedHost);
-  return isolatedHost;
-}
-
 export async function renderMermaidGraph({ viewerEl, mermaidCode, registry, renderSeq }) {
   const mermaid = await getMermaid();
-  const { svg } = ISOLATED_RENDER
-    ? await mermaid.render(`arch_graph_${renderSeq}`, mermaidCode, getIsolatedHost())
-    : await mermaid.render(`arch_graph_${renderSeq}`, mermaidCode);
+  const { svg } = await mermaid.render(`arch_graph_${renderSeq}`, mermaidCode);
   viewerEl.innerHTML = svg;
 
   const svgEl = viewerEl.querySelector('svg');
